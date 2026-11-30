@@ -34,6 +34,10 @@ import { RemoveIdentityPrivateKeyHandler } from './private/identities/removePriv
 import { GetAllAppConnectsHandler } from './private/appConnect/getAllAppConnects'
 import { RemoveAppConnectHandler } from './private/appConnect/removeAppConnect'
 import { SetAppConnectIdentitiesHandler } from './private/appConnect/setAppConnectIdentities'
+import { CoreTransactionSignaturesRepository } from '../repository/CoreTransactionSignaturesRepository'
+import { GetCoreTransactionSignatureHandler } from './private/coreTransactionSignatures/getCoreTransactionSignature'
+import { ApproveCoreTransactionSignatureHandler } from './private/coreTransactionSignatures/approveCoreTransactionSignature'
+import { RejectCoreTransactionSignatureHandler } from './private/coreTransactionSignatures/rejectCoreTransactionSignature'
 import { ExportPrivateKeyHandler } from './private/identities/exportPrivateKey'
 import { RegisterUsernameHandler } from './private/identities/registerUsername'
 import { ImportMasternodeIdentityHandler } from './private/identities/importMasternodeIdentity'
@@ -151,6 +155,7 @@ export class PrivateAPI extends MessageDispatcher {
     const coreExplorer = new CoreExplorerService()
     const coreUtxos = new CoreUtxosService(this.sdk, coreExplorer)
     const coreSpend = new CoreSpendService(this.sdk, this.coreSDK, coreUtxos)
+    const coreTransactionSignaturesRepository = new CoreTransactionSignaturesRepository(this.storageAdapter)
     const assetLockFunding = new AssetLockFundingService(coreExplorer, coreSpend)
     const assetLock = new AssetLockService(this.sdk, this.coreSDK)
     const shielded = new ShieldedService(this.storageAdapter, this.sdk)
@@ -218,6 +223,9 @@ export class PrivateAPI extends MessageDispatcher {
       [MessagingMethods.APPROVE_APP_CONNECT]: new ApproveAppConnectHandler(appConnectRepository, identitiesRepository),
       [MessagingMethods.REJECT_APP_CONNECT]: new RejectAppConnectHandler(appConnectRepository),
       [MessagingMethods.SET_APP_CONNECT_IDENTITIES]: new SetAppConnectIdentitiesHandler(appConnectRepository, identitiesRepository),
+      [MessagingMethods.GET_CORE_TRANSACTION_SIGNATURE]: new GetCoreTransactionSignatureHandler(coreTransactionSignaturesRepository, walletRepository, coreSpend),
+      [MessagingMethods.APPROVE_CORE_TRANSACTION_SIGNATURE]: new ApproveCoreTransactionSignatureHandler(coreTransactionSignaturesRepository, walletRepository, coreSpend),
+      [MessagingMethods.REJECT_CORE_TRANSACTION_SIGNATURE]: new RejectCoreTransactionSignatureHandler(coreTransactionSignaturesRepository),
       [MessagingMethods.REGISTER_USERNAME]: new RegisterUsernameHandler(identitiesRepository, walletRepository, keypairRepository, this.sdk),
       [MessagingMethods.CREATE_STATE_TRANSITION]: new CreateStateTransitionHandler(stateTransitionsRepository),
       [MessagingMethods.CREATE_IDENTITY_PRIVATE_KEY]: new CreateIdentityPrivateKeyHandler(walletRepository, identitiesRepository, keypairRepository, this.storageAdapter, stateTransitionsRepository, this.sdk),

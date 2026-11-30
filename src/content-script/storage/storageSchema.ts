@@ -54,6 +54,24 @@ export interface StateTransitionsStoreSchema {
   [hash: string]: StateTransitionStoreSchema
 }
 
+export interface CoreTransactionSignaturesStoreSchema {
+  [id: string]: CoreTransactionSignatureStoreSchema
+}
+
+// A transaction a website asked this wallet to sign. Keyed by the hash of the
+// unsigned bytes, so a page polling for its answer finds the record it made.
+export interface CoreTransactionSignatureStoreSchema {
+  id: string
+  origin: string
+  hex: string
+  status: string
+  signedHex: string | null
+  txid: string | null
+  error: string | null
+  createdAt: number
+  resolvedAt: number | null
+}
+
 export interface StateTransitionStoreSchema {
   unsignedHash: string
   signedHash: string | null

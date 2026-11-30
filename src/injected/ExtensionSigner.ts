@@ -9,6 +9,7 @@ import {
 import { ConnectAppResponse } from '../types/messages/response/ConnectAppResponse'
 import { WalletInfo } from '../types/WalletInfo'
 import { SignedStateTransitionData } from '../types/SignedStateTransitionData'
+import { SignedCoreTransaction } from '../types/SignedCoreTransaction'
 
 export class ExtensionSigner {
   publicAPIClient: PublicAPIClient
@@ -54,6 +55,60 @@ export class ExtensionSigner {
     }
 
     return { currentIdentity: response.currentIdentity, identities: response.identities }
+  }
+
+  /**
+   * Asks the user to sign a Core (L1) transaction this website built, and hands
+   * the signed bytes back. Opens the approval popup and polls until they
+   * decide, the same way connecting does.
+   *
+   * The wallet reads the transaction itself and shows what leaves which of its
+   * addresses, where it goes and what the fee is - nothing about it is taken on
+   * the website's word. Every input must be an unspent output of this wallet.
+   *
+   * Nothing is broadcast: the website sends what it gets back.
+   */
+  async signCoreTransaction (hex: string): Promise<SignedCoreTransaction> {
+    let response = await this.publicAPIClient.requestCoreTransactionSignature(hex)
+
+    let popupRef: Window | null = null
+    if (response.request.status === 'pending') {
+      popupRef = popupWindow(response.redirectUrl, 'signCoreTransaction', window, 430, 600)
+    }
+
+    const startTimestamp = new Date()
+
+    while (response.request.status === 'pending') {
+      await wait(500)
+
+      if (new Date().getTime() - startTimestamp.getTime() > MESSAGING_TIMEOUT) {
+        throw new Error('Failed to receive the transaction signature due timeout')
+      }
+
+      response = await this.publicAPIClient.requestCoreTransactionSignature(hex)
+
+      // Checked after the poll so an approval that landed in the same tick
+      // resolves through the normal path first.
+      if (response.request.status === 'pending' && popupRef?.closed === true) {
+        throw new Error('Transaction signing was rejected')
+      }
+    }
+
+    if (response.request.status === 'rejected') {
+      throw new Error('Transaction signing was rejected')
+    }
+
+    if (response.request.status === 'error') {
+      throw new Error(response.request.error ?? 'Internal error during signing the transaction')
+    }
+
+    const { signedHex, txid } = response.request
+
+    if (signedHex == null || txid == null) {
+      throw new Error('The extension approved the signature but did not report it')
+    }
+
+    return { signedHex, txid }
   }
 
   async signAndBroadcast (stateTransition: string): Promise<SignedStateTransitionData> {
