@@ -3,6 +3,7 @@ import { EventData } from './EventData'
 import { MessagingMethods } from './enums/MessagingMethods'
 import { ConnectAppResponse } from './messages/response/ConnectAppResponse'
 import { RequestStateTransitionApprovalResponse } from './messages/response/RequestStateTransitionApprovalResponse'
+import { RequestMessageSignatureResponse } from './messages/response/RequestMessageSignatureResponse'
 import { generateRandomHex } from '../utils/random'
 
 export class PublicAPIClient {
@@ -18,6 +19,10 @@ export class PublicAPIClient {
       {
         base64
       })
+  }
+
+  async requestMessageSignature (message: string, address: string): Promise<RequestMessageSignatureResponse> {
+    return await this._rpcCall(MessagingMethods.REQUEST_MESSAGE_SIGNATURE, { message, address })
   }
 
   async _rpcCall<T>(method: string, payload?: object): Promise<T> {

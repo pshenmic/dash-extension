@@ -9,6 +9,7 @@ import {
 import { ConnectAppResponse } from '../types/messages/response/ConnectAppResponse'
 import { WalletInfo } from '../types/WalletInfo'
 import { SignedStateTransitionData } from '../types/SignedStateTransitionData'
+import { MessageSignatureResult } from '../types/MessageSignatureResult'
 
 export class ExtensionSigner {
   publicAPIClient: PublicAPIClient
@@ -54,6 +55,58 @@ export class ExtensionSigner {
     }
 
     return { currentIdentity: response.currentIdentity, identities: response.identities }
+  }
+
+  /**
+   * Asks the user to sign a message with the key of one of the wallet's Core
+   * addresses. Opens the approval popup and polls until they decide, the same
+   * way connecting does.
+   *
+   * The signature is the Dash standard message format - what `signmessage`
+   * produces - so `verifymessage` and every library that speaks it check it as
+   * is, against the message exactly as it was sent.
+   */
+  async signMessage (message: string, address: string): Promise<MessageSignatureResult> {
+    let response = await this.publicAPIClient.requestMessageSignature(message, address)
+
+    let popupRef: Window | null = null
+    if (response.request.status === 'pending') {
+      popupRef = popupWindow(response.redirectUrl, 'signMessage', window, 430, 600)
+    }
+
+    const startTimestamp = new Date()
+
+    while (response.request.status === 'pending') {
+      await wait(500)
+
+      if (new Date().getTime() - startTimestamp.getTime() > MESSAGING_TIMEOUT) {
+        throw new Error('Failed to receive message signature due timeout')
+      }
+
+      response = await this.publicAPIClient.requestMessageSignature(message, address)
+
+      // Checked after the poll so an approval that landed in the same tick
+      // resolves through the normal path first.
+      if (response.request.status === 'pending' && popupRef?.closed === true) {
+        throw new Error('Message signing was rejected')
+      }
+    }
+
+    if (response.request.status === 'rejected') {
+      throw new Error('Message signing was rejected')
+    }
+
+    if (response.request.status === 'error') {
+      throw new Error(response.request.error ?? 'Internal error during signing the message')
+    }
+
+    const { signature } = response.request
+
+    if (signature == null) {
+      throw new Error('The extension approved the signature but did not report it')
+    }
+
+    return { signature, address }
   }
 
   async signAndBroadcast (stateTransition: string): Promise<SignedStateTransitionData> {
