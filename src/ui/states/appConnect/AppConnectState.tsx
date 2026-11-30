@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react'
 import { useOutletContext, useParams } from 'react-router-dom'
 import { Text, Button } from 'dash-ui-kit/react'
 import { useExtensionAPI } from '../../hooks/useExtensionAPI'
+import { useAsyncState } from '../../hooks/useAsyncState'
+import { useWebsiteCoreAddresses } from '../../hooks/useWebsiteCoreAddresses'
 import { withAccessControl } from '../../components/auth/withAccessControl'
 import ScreenLoader from '../../components/layout/screens/ScreenLoader'
 import { Banner } from '../../components/cards'
@@ -10,83 +12,36 @@ import { AppConnect } from '../../../types/AppConnect'
 import { AppConnectStatus } from '../../../types/enums/AppConnectStatus'
 import { AppConnectHero } from './AppConnectHero'
 import { AppConnectPermissions } from './AppConnectPermissions'
-import { useConnectIdentities } from './useConnectIdentities'
 import type { OutletContext } from '../../types'
 
 function AppConnectState (): React.JSX.Element {
-  const extensionAPI = useExtensionAPI()
-  const params = useParams()
-  const { currentNetwork } = useOutletContext<OutletContext>()
-  const { identities, selected, allSelected, toggle, toggleAll, loaded } = useConnectIdentities()
+  const { id } = useParams()
+  const { currentWallet, currentNetwork } = useOutletContext<OutletContext>()
 
-  const [appConnect, setAppConnect] = useState<AppConnect | null>(null)
-  const [isLoading, setIsLoading] = useState<boolean>(true)
-  const [error, setError] = useState<string | null>(null)
-  const [processingStatus, setProcessingStatus] = useState<'approving' | 'rejecting' | null>(null)
+  return <AppConnectRequest key={[currentWallet, currentNetwork, id].join(':')} id={id} />
+}
+
+function AppConnectRequest ({ id }: { id: string | undefined }): React.JSX.Element {
+  const extensionAPI = useExtensionAPI()
+  const [request, loadRequest] = useAsyncState<AppConnect | null>(null, { initialLoading: true })
 
   useEffect(() => {
-    const loadAppConnect = async (): Promise<void> => {
-      if (params.id == null) {
-        setError('Connection ID is not specified')
-        setIsLoading(false)
-        return
-      }
+    void loadRequest(async () => {
+      if (id == null) throw new Error('Connection ID is missing')
+      return await extensionAPI.getAppConnect(id)
+    })
+  }, [id, extensionAPI, loadRequest])
 
-      try {
-        const data = await extensionAPI.getAppConnect(params.id)
-        if (data == null) {
-          setError('Could not find app connect with that id')
-        } else {
-          setAppConnect(data)
-        }
-      } catch (error) {
-        setError('Error loading connection request')
-      } finally {
-        setIsLoading(false)
-      }
-    }
-
-    loadAppConnect()
-      .catch(e => console.log('loadAppConnect error: ', e))
-  }, [params.id, extensionAPI])
-
-  const handleApprove = async (): Promise<void> => {
-    if (appConnect == null || params.id == null) return
-
-    setProcessingStatus('approving')
-    try {
-      await extensionAPI.approveAppConnect(params.id, identities.length > 0 ? selected : undefined)
-      window.close()
-    } catch (error) {
-      console.log('Error during approval:', error)
-      setError('Failed to approve connection')
-      setProcessingStatus(null)
-    }
-  }
-
-  const handleReject = async (): Promise<void> => {
-    if (appConnect == null || params.id == null) return
-
-    setProcessingStatus('rejecting')
-    try {
-      await extensionAPI.rejectAppConnect(params.id)
-      window.close()
-    } catch (error) {
-      console.log('Error during rejection:', error)
-      setError('Failed to reject connection')
-      setProcessingStatus(null)
-    }
-  }
-
-  if (isLoading) {
+  if (request.loading) {
     return <ScreenLoader />
   }
 
-  if (error != null || appConnect == null) {
+  const appConnect = request.data
+  if (appConnect == null) {
     return (
       <div className='screen-content gap-6'>
         <TitleBlock variant='screen' title='Connection Request' />
-        <Banner variant='error' message={error ?? 'Unknown error'} />
+        <Banner variant='error' message={request.error ?? 'Connection request not found'} />
         <Button colorScheme='lightBlue' size='xl' className='w-full mt-auto' onClick={() => window.close()}>
           Close
         </Button>
@@ -109,26 +64,79 @@ function AppConnectState (): React.JSX.Element {
     )
   }
 
+  return <AppConnectForm appConnect={appConnect} />
+}
+
+function AppConnectForm ({ appConnect }: { appConnect: AppConnect }): React.JSX.Element {
+  const extensionAPI = useExtensionAPI()
+  const { availableIdentities, identitiesLoaded } = useOutletContext<OutletContext>()
+  const [addresses, reloadAddresses] = useWebsiteCoreAddresses(true)
+  const [pickedIdentities, setPickedIdentities] = useState<string[] | null>(null)
+  const [pickedAddresses, setPickedAddresses] = useState<string[] | null>(null)
+  const [processingStatus, setProcessingStatus] = useState<'approving' | 'rejecting' | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const identityOptions = identitiesLoaded ? availableIdentities.map(identity => identity.identifier) : []
+  const identities = identityOptions.filter(identity => pickedIdentities?.includes(identity) ?? true)
+  const selectedAddresses = (addresses.data ?? []).filter(address => pickedAddresses?.includes(address) ?? true)
+  const busy = processingStatus != null
+  const addressesPending = addresses.loading && pickedAddresses == null
+  const hasSelection = identities.length > 0 || selectedAddresses.length > 0
+  const canConnect = !busy && identitiesLoaded && !addressesPending && hasSelection
+
+  const decide = async (approve: boolean): Promise<void> => {
+    if (busy || (approve && !canConnect)) return
+
+    setProcessingStatus(approve ? 'approving' : 'rejecting')
+    setError(null)
+    try {
+      if (approve) {
+        await extensionAPI.approveAppConnect(appConnect.id, identities, selectedAddresses)
+      } else {
+        await extensionAPI.rejectAppConnect(appConnect.id)
+      }
+      window.close()
+    } catch (error) {
+      console.log('Connection decision failed:', error)
+      setError(approve ? 'Could not approve the connection. Try again.' : 'Could not reject the connection. Try again.')
+      setProcessingStatus(null)
+    }
+  }
+
   return (
-    <div className='screen-content gap-4'>
+    <div className='app-connect-form screen-content gap-3'>
       <AppConnectHero
         url={appConnect.url}
         title='Connection Request'
       />
 
-      <AppConnectPermissions identities={identities} selected={selected} allSelected={allSelected} onToggle={toggle} onToggleAll={toggleAll} network={currentNetwork} />
+      <AppConnectPermissions
+        identities={identityOptions}
+        identitiesLoaded={identitiesLoaded}
+        selectedIdentities={identities}
+        onIdentitiesChange={setPickedIdentities}
+        addresses={addresses}
+        addressesSkipped={addresses.loading && !addressesPending}
+        selectedAddresses={selectedAddresses}
+        onAddressesChange={setPickedAddresses}
+        reloadAddresses={reloadAddresses}
+        onSkipAddresses={addressesPending && identities.length > 0 ? () => setPickedAddresses([]) : undefined}
+        disabled={busy}
+      />
+
+      {error != null && <Banner variant='error' message={error} />}
 
       <Text size='xs' weight='medium' dim className='text-center'>
-        Only connect to websites you trust
+        {identitiesLoaded && !addressesPending && !hasSelection ? 'Choose at least one identity or L1 address to connect' : 'Only connect to websites you trust'}
       </Text>
 
-      <div className='flex gap-2.5 mt-auto pt-2'>
+      <div className='flex gap-2.5 mt-auto'>
         <Button
           colorScheme='lightBlue'
           size='xl'
           className='flex-1'
-          disabled={processingStatus != null}
-          onClick={() => { handleReject().catch(e => console.log('handleReject error: ', e)) }}
+          disabled={busy}
+          onClick={() => { void decide(false) }}
         >
           {processingStatus === 'rejecting' ? 'Rejecting...' : 'Reject'}
         </Button>
@@ -136,8 +144,8 @@ function AppConnectState (): React.JSX.Element {
           colorScheme='brand'
           size='xl'
           className='flex-1'
-          disabled={processingStatus != null || !loaded || (identities.length > 0 && selected.length === 0)}
-          onClick={() => { handleApprove().catch(e => console.log('handleApprove error: ', e)) }}
+          disabled={!canConnect}
+          onClick={() => { void decide(true) }}
         >
           {processingStatus === 'approving' ? 'Connecting...' : 'Connect'}
         </Button>

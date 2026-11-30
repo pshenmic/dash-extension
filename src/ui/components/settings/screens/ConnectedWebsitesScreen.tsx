@@ -3,11 +3,13 @@ import { useOutletContext } from 'react-router-dom'
 import { Text, Button, WebIcon } from 'dash-ui-kit/react'
 import { useExtensionAPI } from '../../../hooks/useExtensionAPI'
 import { useAsyncState } from '../../../hooks/useAsyncState'
+import { useWebsiteCoreAddresses } from '../../../hooks/useWebsiteCoreAddresses'
 import { ConfirmDialog } from '../../controls'
 import { Banner } from '../../cards'
 import { ConnectedWebsiteItem } from '../../websites/ConnectedWebsiteItem'
 import type { SettingsScreenProps } from '../types'
 import type { AppConnect } from '../../../../types'
+import { AppConnectStatus } from '../../../../types/enums/AppConnectStatus'
 import type { OutletContext } from '../../../types'
 
 interface ConfirmDialogState {
@@ -16,6 +18,8 @@ interface ConfirmDialogState {
   websiteId?: string
   websiteName?: string
 }
+
+type WebsiteOperation = { type: 'saving', websiteId: string } | { type: 'disconnecting', websiteId?: string }
 
 const EmptyListMessage = (): React.JSX.Element => (
   <div className='flex flex-col items-center gap-3 px-4 py-8 rounded-3xl bg-dash-primary-dark-blue/[0.03] text-center'>
@@ -30,28 +34,31 @@ const EmptyListMessage = (): React.JSX.Element => (
 )
 
 export const ConnectedWebsitesScreen: React.FC<SettingsScreenProps> = () => {
-  const [ConnectedWebsitesState, loadConnectedWebsites, setConnectedWebsites] = useAsyncState<AppConnect[]>([])
-  const [disconnectingIds, setDisconnectingIds] = useState<Set<string>>(new Set())
-  const [savingIds, setSavingIds] = useState<Set<string>>(new Set())
+  const { currentNetwork, currentWallet } = useOutletContext<OutletContext>()
+  return <ConnectedWebsites key={[currentNetwork, currentWallet].join(':')} />
+}
+
+function ConnectedWebsites (): React.JSX.Element {
+  const [connectedWebsites, loadConnectedWebsites, setConnectedWebsites] = useAsyncState<AppConnect[]>(null, { initialLoading: true })
+  const [operation, setOperation] = useState<WebsiteOperation | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState>({ open: false, type: 'single' })
   const extensionAPI = useExtensionAPI()
   const { availableIdentities } = useOutletContext<OutletContext>()
   const walletIdentities = availableIdentities.map(identity => identity.identifier)
-  const errorHiddenTime = 5000
-
-  const showError = (message: string): void => {
-    setErrorMessage(message)
-    setTimeout(() => setErrorMessage(null), errorHiddenTime)
-  }
+  const websites = connectedWebsites.data ?? []
+  const [addresses, reloadAddresses] = useWebsiteCoreAddresses(websites.length > 0)
+  const busy = operation != null
 
   useEffect(() => {
-    loadConnectedWebsites(async () => await extensionAPI.getAllAppConnects())
-      .catch(console.log)
+    void loadConnectedWebsites(async () => {
+      const connections = await extensionAPI.getAllAppConnects()
+      return connections.filter(connection => connection.status === AppConnectStatus.approved)
+    })
   }, [extensionAPI, loadConnectedWebsites])
 
   const showDisconnectDialog = (websiteId: string): void => {
-    const website = ConnectedWebsitesState.data?.find(d => d.id === websiteId)
+    const website = websites.find(d => d.id === websiteId)
     setConfirmDialog({
       open: true,
       type: 'single',
@@ -67,115 +74,95 @@ export const ConnectedWebsitesScreen: React.FC<SettingsScreenProps> = () => {
     })
   }
 
-  const handleDisconnect = async (websiteId: string): Promise<void> => {
-    setDisconnectingIds(prev => new Set(prev).add(websiteId))
+  const handlePermissionChange = async (websiteId: string, type: 'identities' | 'addresses', values: string[]): Promise<void> => {
+    if (busy) return
+    setOperation({ type: 'saving', websiteId })
+    setErrorMessage(null)
 
     try {
-      await extensionAPI.removeAppConnectById(websiteId)
-      if (ConnectedWebsitesState.data != null) {
-        setConnectedWebsites(ConnectedWebsitesState.data.filter(website => website.id !== websiteId))
+      if (type === 'identities') {
+        await extensionAPI.setAppConnectIdentities(websiteId, values)
+      } else {
+        await extensionAPI.setAppConnectAddresses(websiteId, values)
       }
+      setConnectedWebsites(websites.map(website => website.id === websiteId ? { ...website, [type]: values } : website))
     } catch (error) {
-      showError(`Failed to disconnect website ${websiteId}: ${String(error)}`)
+      console.warn('Failed to update website permissions:', error)
+      setErrorMessage('Could not save website permissions. Try again.')
     } finally {
-      setDisconnectingIds(prev => {
-        const next = new Set(prev)
-        next.delete(websiteId)
-        return next
-      })
-    }
-  }
-
-  // Saves the identities a website can see; the list updates at once and rolls back on failure.
-  const handleIdentitiesChange = async (websiteId: string, identities: string[]): Promise<void> => {
-    const previous = ConnectedWebsitesState.data ?? []
-    setConnectedWebsites(previous.map(website => website.id === websiteId ? { ...website, identities } : website))
-    setSavingIds(prev => new Set(prev).add(websiteId))
-
-    try {
-      await extensionAPI.setAppConnectIdentities(websiteId, identities)
-    } catch (error) {
-      setConnectedWebsites(previous)
-      showError(`Failed to update website access: ${String(error)}`)
-    } finally {
-      setSavingIds(prev => {
-        const next = new Set(prev)
-        next.delete(websiteId)
-        return next
-      })
-    }
-  }
-
-  const handleDisconnectAll = async (): Promise<void> => {
-    if (ConnectedWebsitesState.data == null) return
-
-    const allIds = ConnectedWebsitesState.data.map(website => website.id)
-    setDisconnectingIds(new Set(allIds))
-
-    try {
-      await Promise.all(allIds.map(async id => await extensionAPI.removeAppConnectById(id)))
-      setConnectedWebsites([])
-    } catch (error) {
-      console.warn('Failed to disconnect all websites:', error)
-      const websites = await extensionAPI.getAllAppConnects()
-      setConnectedWebsites(websites)
-
-      showError(`Failed to disconnect all websites: ${String(error)}`)
-    } finally {
-      setDisconnectingIds(new Set())
+      setOperation(null)
     }
   }
 
   const handleConfirmDisconnect = async (): Promise<void> => {
-    if (confirmDialog.type === 'single' && confirmDialog.websiteId != null && confirmDialog.websiteId !== '') {
-      await handleDisconnect(confirmDialog.websiteId)
-    } else if (confirmDialog.type === 'all') {
-      await handleDisconnectAll()
+    if (busy) return
+
+    const websiteId = confirmDialog.type === 'single' ? confirmDialog.websiteId : undefined
+    const toDisconnect = confirmDialog.type === 'all' ? websites : websites.filter(website => website.id === websiteId)
+    if (toDisconnect.length === 0) return
+
+    setOperation({ type: 'disconnecting', websiteId })
+    setErrorMessage(null)
+
+    let remaining = websites
+    try {
+      for (const website of toDisconnect) {
+        await extensionAPI.removeAppConnectById(website.id)
+        remaining = remaining.filter(connected => connected.id !== website.id)
+        setConnectedWebsites(remaining)
+      }
+    } catch (error) {
+      console.warn('Failed to disconnect website:', error)
+      setErrorMessage('Could not finish disconnecting websites. Try again.')
+    } finally {
+      setOperation(null)
     }
   }
 
   return (
     <div className='flex flex-col gap-4 h-full'>
       <Text size='xs' weight='medium' dim>
-        Websites you have connected to and the identities each of them can see.
+        Manage the identities and L1 addresses you share with each website.
       </Text>
 
       <div className='flex flex-col gap-2.5 h-full grow'>
-        {ConnectedWebsitesState.loading &&
-          <Text size='sm' dim>Loading...</Text>}
-
-        {ConnectedWebsitesState?.data?.length != null && ConnectedWebsitesState.data.length > 0
-          ? ConnectedWebsitesState.data?.map(website => (
-            <ConnectedWebsiteItem
-              key={website.id}
-              website={website}
-              walletIdentities={walletIdentities}
-              isDisconnecting={disconnectingIds.has(website.id)}
-              isSaving={savingIds.has(website.id)}
-              onDisconnect={showDisconnectDialog}
-              onIdentitiesChange={(websiteId, identities) => {
-                handleIdentitiesChange(websiteId, identities)
-                  .catch(e => console.warn('handleIdentitiesChange error:', e))
-              }}
-            />
-          ))
-          : <EmptyListMessage />}
-
-        {(errorMessage !== null || ConnectedWebsitesState.error != null) && (
-          <Banner variant='error' message={errorMessage ?? ConnectedWebsitesState.error ?? ''} className='break-all' />
+        {connectedWebsites.loading && <Text size='sm' dim>Loading websites...</Text>}
+        {connectedWebsites.data != null && websites.length === 0 && <EmptyListMessage />}
+        {websites.length > 0 && addresses.loading && <Text size='xs' dim>Loading L1 addresses...</Text>}
+        {websites.length > 0 && addresses.error != null && (
+          <div className='flex flex-wrap items-center gap-2'>
+            <Text size='xs' dim>Could not load L1 addresses</Text>
+            <Button size='sm' colorScheme='lightBlue' disabled={busy} onClick={reloadAddresses}>Retry</Button>
+          </div>
         )}
+        {(errorMessage != null || connectedWebsites.error != null) && (
+          <Banner variant='error' message={errorMessage ?? connectedWebsites.error ?? ''} className='break-all' />
+        )}
+        {websites.map(website => (
+          <ConnectedWebsiteItem
+            key={website.id}
+            website={website}
+            walletIdentities={walletIdentities}
+            walletAddresses={addresses.data}
+            isDisconnecting={operation?.type === 'disconnecting' && (operation.websiteId == null || operation.websiteId === website.id)}
+            isSaving={operation?.type === 'saving' && operation.websiteId === website.id}
+            disabled={busy}
+            onDisconnect={showDisconnectDialog}
+            onPermissionChange={(websiteId, type, values) => { void handlePermissionChange(websiteId, type, values) }}
+          />
+        ))}
       </div>
 
-      {(ConnectedWebsitesState?.data?.length != null && ConnectedWebsitesState.data.length > 0) &&
+      {websites.length > 0 &&
         <div className='mt-auto pt-2'>
           <Button
             colorScheme='lightBlue'
             size='xl'
             className='w-full'
             onClick={showDisconnectAllDialog}
-            disabled={disconnectingIds.size > 0}
+            disabled={busy}
           >
-            {disconnectingIds.size > 0 ? 'Disconnecting...' : 'Disconnect All'}
+            {operation?.type === 'disconnecting' && operation.websiteId == null ? 'Disconnecting...' : 'Disconnect All'}
           </Button>
         </div>}
 
@@ -186,14 +173,11 @@ export const ConnectedWebsitesScreen: React.FC<SettingsScreenProps> = () => {
         message={
           confirmDialog.type === 'single'
             ? `Are you sure you want to disconnect ${confirmDialog.websiteName ?? 'this website'}? This will revoke its access to your wallet.`
-            : `Are you sure you want to disconnect ${ConnectedWebsitesState.data?.length ?? 0} connected websites? This will revoke their access to your wallet.`
+            : `Are you sure you want to disconnect ${websites.length} connected websites? This will revoke their access to your wallet.`
         }
         confirmText='Disconnect'
         cancelText='Cancel'
-        onConfirm={() => {
-          handleConfirmDisconnect()
-            .catch(e => console.warn('handleConfirmDisconnect error:', e))
-        }}
+        onConfirm={() => { void handleConfirmDisconnect() }}
       />
     </div>
   )
