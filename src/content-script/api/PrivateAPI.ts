@@ -34,6 +34,13 @@ import { RemoveIdentityPrivateKeyHandler } from './private/identities/removePriv
 import { GetAllAppConnectsHandler } from './private/appConnect/getAllAppConnects'
 import { RemoveAppConnectHandler } from './private/appConnect/removeAppConnect'
 import { SetAppConnectIdentitiesHandler } from './private/appConnect/setAppConnectIdentities'
+import { PaymentRequestsRepository } from '../repository/PaymentRequestsRepository'
+import { PaymentRouter } from './private/payments/PaymentRouter'
+import { CoreToCorePaymentRoute } from './private/payments/CoreToCorePaymentRoute'
+import { GetPaymentRequestHandler } from './private/payments/getPaymentRequest'
+import { EstimatePaymentRequestHandler } from './private/payments/estimatePaymentRequest'
+import { ApprovePaymentRequestHandler } from './private/payments/approvePaymentRequest'
+import { RejectPaymentRequestHandler } from './private/payments/rejectPaymentRequest'
 import { ExportPrivateKeyHandler } from './private/identities/exportPrivateKey'
 import { RegisterUsernameHandler } from './private/identities/registerUsername'
 import { ImportMasternodeIdentityHandler } from './private/identities/importMasternodeIdentity'
@@ -151,6 +158,12 @@ export class PrivateAPI extends MessageDispatcher {
     const coreExplorer = new CoreExplorerService()
     const coreUtxos = new CoreUtxosService(this.sdk, coreExplorer)
     const coreSpend = new CoreSpendService(this.sdk, this.coreSDK, coreUtxos)
+    const paymentRequestsRepository = new PaymentRequestsRepository(this.storageAdapter)
+    // Every way a website's payment request can be paid. A (source, recipient)
+    // pair missing here is refused by name.
+    const paymentRouter = new PaymentRouter([
+      new CoreToCorePaymentRoute(coreSpend, coreExplorer)
+    ])
     const assetLockFunding = new AssetLockFundingService(coreExplorer, coreSpend)
     const assetLock = new AssetLockService(this.sdk, this.coreSDK)
     const shielded = new ShieldedService(this.storageAdapter, this.sdk)
@@ -218,6 +231,10 @@ export class PrivateAPI extends MessageDispatcher {
       [MessagingMethods.APPROVE_APP_CONNECT]: new ApproveAppConnectHandler(appConnectRepository, identitiesRepository),
       [MessagingMethods.REJECT_APP_CONNECT]: new RejectAppConnectHandler(appConnectRepository),
       [MessagingMethods.SET_APP_CONNECT_IDENTITIES]: new SetAppConnectIdentitiesHandler(appConnectRepository, identitiesRepository),
+      [MessagingMethods.GET_PAYMENT_REQUEST]: new GetPaymentRequestHandler(paymentRequestsRepository, walletRepository),
+      [MessagingMethods.ESTIMATE_PAYMENT_REQUEST]: new EstimatePaymentRequestHandler(paymentRequestsRepository, walletRepository, paymentRouter),
+      [MessagingMethods.APPROVE_PAYMENT_REQUEST]: new ApprovePaymentRequestHandler(paymentRequestsRepository, walletRepository, paymentRouter),
+      [MessagingMethods.REJECT_PAYMENT_REQUEST]: new RejectPaymentRequestHandler(paymentRequestsRepository),
       [MessagingMethods.REGISTER_USERNAME]: new RegisterUsernameHandler(identitiesRepository, walletRepository, keypairRepository, this.sdk),
       [MessagingMethods.CREATE_STATE_TRANSITION]: new CreateStateTransitionHandler(stateTransitionsRepository),
       [MessagingMethods.CREATE_IDENTITY_PRIVATE_KEY]: new CreateIdentityPrivateKeyHandler(walletRepository, identitiesRepository, keypairRepository, this.storageAdapter, stateTransitionsRepository, this.sdk),
