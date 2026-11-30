@@ -1,6 +1,7 @@
 import { EventData } from '../../../../types/EventData'
 import { APIHandler } from '../../APIHandler'
 import { WalletRepository } from '../../../repository/WalletRepository'
+import { ShieldedTokensRepository } from '../../../repository/ShieldedTokensRepository'
 import { IdentitiesRepository } from '../../../repository/IdentitiesRepository'
 import { KeypairRepository } from '../../../repository/KeypairRepository'
 import { DashPlatformSDK } from 'dash-platform-sdk'
@@ -14,6 +15,7 @@ import { resolveTokenPool, resolveTokenSigner, validateTokenSigningPayload } fro
 // defaults to the signing identity, so taking your own tokens back needs no address.
 export class UnshieldTokenHandler implements APIHandler {
   walletRepository: WalletRepository
+  shieldedTokensRepository: ShieldedTokensRepository
   identitiesRepository: IdentitiesRepository
   keypairRepository: KeypairRepository
   sdk: DashPlatformSDK
@@ -21,12 +23,14 @@ export class UnshieldTokenHandler implements APIHandler {
 
   constructor (
     walletRepository: WalletRepository,
+    shieldedTokensRepository: ShieldedTokensRepository,
     identitiesRepository: IdentitiesRepository,
     keypairRepository: KeypairRepository,
     sdk: DashPlatformSDK,
     shielded: ShieldedService
   ) {
     this.walletRepository = walletRepository
+    this.shieldedTokensRepository = shieldedTokensRepository
     this.identitiesRepository = identitiesRepository
     this.keypairRepository = keypairRepository
     this.sdk = sdk
@@ -66,6 +70,10 @@ export class UnshieldTokenHandler implements APIHandler {
     // Not the SDK's wait on its own: a proof it cannot verify would otherwise read
     // as a spend that never happened, and the caller would send another.
     await this.shielded.confirmSpend(stateTransition, spend.nullifiers)
+
+    // Remembered only once it landed, so a failed attempt does not put a token
+    // the wallet never touched into its list.
+    await this.shieldedTokensRepository.remember(payload.tokenId)
 
     return {
       stHash: stateTransition.hash(false),
