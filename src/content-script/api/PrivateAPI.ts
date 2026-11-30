@@ -116,6 +116,9 @@ import { SendShieldedTransferHandler } from './private/wallet/sendShieldedTransf
 import { UnshieldToPlatformAddressHandler } from './private/wallet/unshieldToPlatformAddress'
 import { WithdrawShieldedToCoreHandler } from './private/wallet/withdrawShieldedToCore'
 import { GetShieldedTokenBalanceHandler } from './private/wallet/getShieldedTokenBalance'
+import { GetShieldedTokenBalancesHandler } from './private/wallet/getShieldedTokenBalances'
+import { EstimateShieldedTokenTransferHandler } from './private/wallet/estimateShieldedTokenTransfer'
+import { ShieldedTokensRepository } from '../repository/ShieldedTokensRepository'
 import { ShieldTokenHandler } from './private/wallet/shieldToken'
 import { UnshieldTokenHandler } from './private/wallet/unshieldToken'
 import { SendShieldedTokenTransferHandler } from './private/wallet/sendShieldedTokenTransfer'
@@ -179,6 +182,7 @@ export class PrivateAPI extends MessageDispatcher {
     const assetLockFunding = new AssetLockFundingService(coreExplorer, coreSpend)
     const assetLock = new AssetLockService(this.sdk, this.coreSDK)
     const shielded = new ShieldedService(this.storageAdapter, this.sdk)
+    const shieldedTokensRepository = new ShieldedTokensRepository(this.storageAdapter)
 
     // Shared with the chains below: they hand the same instances their own scope
     // rather than building a second copy per call.
@@ -343,9 +347,11 @@ export class PrivateAPI extends MessageDispatcher {
       [MessagingMethods.UNSHIELD_TO_PLATFORM_ADDRESS]: new UnshieldToPlatformAddressHandler(walletRepository, this.sdk, shielded),
       [MessagingMethods.WITHDRAW_SHIELDED_TO_CORE]: new WithdrawShieldedToCoreHandler(walletRepository, this.sdk, shielded),
       [MessagingMethods.GET_SHIELDED_TOKEN_BALANCE]: new GetShieldedTokenBalanceHandler(walletRepository, this.sdk, shielded),
-      [MessagingMethods.SHIELD_TOKEN]: new ShieldTokenHandler(walletRepository, identitiesRepository, keypairRepository, this.sdk, shielded),
-      [MessagingMethods.UNSHIELD_TOKEN]: new UnshieldTokenHandler(walletRepository, identitiesRepository, keypairRepository, this.sdk, shielded),
-      [MessagingMethods.SEND_SHIELDED_TOKEN_TRANSFER]: new SendShieldedTokenTransferHandler(walletRepository, identitiesRepository, keypairRepository, this.sdk, shielded)
+      [MessagingMethods.GET_SHIELDED_TOKEN_BALANCES]: new GetShieldedTokenBalancesHandler(walletRepository, shieldedTokensRepository, this.sdk, shielded),
+      [MessagingMethods.ESTIMATE_SHIELDED_TOKEN_TRANSFER]: new EstimateShieldedTokenTransferHandler(walletRepository, this.sdk, shielded),
+      [MessagingMethods.SHIELD_TOKEN]: new ShieldTokenHandler(walletRepository, shieldedTokensRepository, identitiesRepository, keypairRepository, this.sdk, shielded),
+      [MessagingMethods.UNSHIELD_TOKEN]: new UnshieldTokenHandler(walletRepository, shieldedTokensRepository, identitiesRepository, keypairRepository, this.sdk, shielded),
+      [MessagingMethods.SEND_SHIELDED_TOKEN_TRANSFER]: new SendShieldedTokenTransferHandler(walletRepository, shieldedTokensRepository, identitiesRepository, keypairRepository, this.sdk, shielded)
     }
   }
 }
