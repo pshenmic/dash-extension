@@ -3,6 +3,11 @@ import { EventData } from './EventData'
 import { MessagingMethods } from './enums/MessagingMethods'
 import { ConnectAppResponse } from './messages/response/ConnectAppResponse'
 import { RequestStateTransitionApprovalResponse } from './messages/response/RequestStateTransitionApprovalResponse'
+import { RequestSendPaymentResponse } from './messages/response/RequestSendPaymentResponse'
+import { RequestSendPaymentPayload } from './messages/payloads/RequestSendPaymentPayload'
+import { GetPaymentStatusPayload } from './messages/payloads/GetPaymentStatusPayload'
+import { CancelPaymentRequestPayload } from './messages/payloads/CancelPaymentRequestPayload'
+import { PaymentRequestView } from './PaymentRequest'
 import { generateRandomHex } from '../utils/random'
 
 export class PublicAPIClient {
@@ -18,6 +23,28 @@ export class PublicAPIClient {
       {
         base64
       })
+  }
+
+  // A payment the website asked for: queue it, follow it, give up on it. The
+  // last two answer to the origin that made the request rather than to a live
+  // connection, so a website can see a payment through after the user switches
+  // wallet or disconnects it.
+  async requestSendPayment (address: string, amountDuffs: string): Promise<RequestSendPaymentResponse> {
+    const payload: RequestSendPaymentPayload = { address, amountDuffs }
+
+    return await this._rpcCall(MessagingMethods.REQUEST_SEND_PAYMENT, payload)
+  }
+
+  async getPaymentStatus (id: string): Promise<PaymentRequestView> {
+    const payload: GetPaymentStatusPayload = { id }
+
+    return await this._rpcCall(MessagingMethods.GET_PAYMENT_STATUS, payload)
+  }
+
+  async cancelPaymentRequest (id: string, reason: CancelPaymentRequestPayload['reason']): Promise<PaymentRequestView> {
+    const payload: CancelPaymentRequestPayload = { id, reason }
+
+    return await this._rpcCall(MessagingMethods.CANCEL_PAYMENT_REQUEST, payload)
   }
 
   async _rpcCall<T>(method: string, payload?: object): Promise<T> {
