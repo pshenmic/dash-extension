@@ -34,6 +34,7 @@ import { RemoveIdentityPrivateKeyHandler } from './private/identities/removePriv
 import { GetAllAppConnectsHandler } from './private/appConnect/getAllAppConnects'
 import { RemoveAppConnectHandler } from './private/appConnect/removeAppConnect'
 import { SetAppConnectIdentitiesHandler } from './private/appConnect/setAppConnectIdentities'
+import { SetAppConnectAddressesHandler } from './private/appConnect/setAppConnectAddresses'
 import { PaymentRequestsRepository } from '../repository/PaymentRequestsRepository'
 import { PaymentRouter } from './private/payments/PaymentRouter'
 import { CoreToCorePaymentRoute } from './private/payments/CoreToCorePaymentRoute'
@@ -228,9 +229,10 @@ export class PrivateAPI extends MessageDispatcher {
       [MessagingMethods.GET_APP_CONNECT]: new GetAppConnectHandler(appConnectRepository),
       [MessagingMethods.GET_ALL_APP_CONNECTS]: new GetAllAppConnectsHandler(appConnectRepository),
       [MessagingMethods.REMOVE_APP_CONNECT]: new RemoveAppConnectHandler(appConnectRepository),
-      [MessagingMethods.APPROVE_APP_CONNECT]: new ApproveAppConnectHandler(appConnectRepository, identitiesRepository),
+      [MessagingMethods.APPROVE_APP_CONNECT]: new ApproveAppConnectHandler(appConnectRepository, identitiesRepository, walletRepository, coreUtxos),
       [MessagingMethods.REJECT_APP_CONNECT]: new RejectAppConnectHandler(appConnectRepository),
       [MessagingMethods.SET_APP_CONNECT_IDENTITIES]: new SetAppConnectIdentitiesHandler(appConnectRepository, identitiesRepository),
+      [MessagingMethods.SET_APP_CONNECT_ADDRESSES]: new SetAppConnectAddressesHandler(appConnectRepository, walletRepository, coreUtxos),
       [MessagingMethods.GET_PAYMENT_REQUEST]: new GetPaymentRequestHandler(paymentRequestsRepository, walletRepository),
       [MessagingMethods.ESTIMATE_PAYMENT_REQUEST]: new EstimatePaymentRequestHandler(paymentRequestsRepository, walletRepository, paymentRouter),
       [MessagingMethods.APPROVE_PAYMENT_REQUEST]: new ApprovePaymentRequestHandler(paymentRequestsRepository, walletRepository, paymentRouter),
