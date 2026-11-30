@@ -9,7 +9,8 @@ import {
   SHIELDED_STORAGE_CREDITS_PER_BYTE,
   SHIELDED_UNSHIELD_ADDRESS_STORAGE_BYTES,
   SHIELDED_WITHDRAWAL_DOCUMENT_STORAGE_BYTES,
-  SHIELDED_ASSET_LOCK_FEE_CREDITS
+  SHIELDED_ASSET_LOCK_FEE_CREDITS,
+  TOKEN_TRANSITION_FEE_CREDITS
 } from '../constants'
 
 export const SHIELDED_SPEND_KINDS: ShieldedSpendKind[] = ['transfer', 'unshield', 'withdrawal']
@@ -93,6 +94,29 @@ export const selectTokenNotes = (spendable: RecoveredNoteWASM[], amount: bigint)
   }
 
   throw new Error('Insufficient shielded token balance for this amount')
+}
+
+// What the signing identity pays in credits for a token action spending
+// `notesCount` notes. The Orchard bundle is priced as any other - the proof plus
+// storage per action - and the transition itself adds a flat weight on top; the
+// per-action processing fee a credit spend pays does not apply. See
+// TOKEN_TRANSITION_FEE_CREDITS for the measurements behind this.
+export const computeShieldedTokenFee = (notesCount: number): bigint => {
+  const actions = BigInt(Math.max(notesCount, SHIELDED_MIN_ACTIONS))
+
+  return SHIELDED_PROOF_VERIFICATION_FEE_CREDITS +
+    actions * SHIELDED_STORAGE_BYTES_PER_ACTION * SHIELDED_STORAGE_CREDITS_PER_BYTE +
+    TOKEN_TRANSITION_FEE_CREDITS
+}
+
+// The largest amount one token spend can move, and how many notes it takes: the
+// biggest notes up to the per-transaction cap. Nothing is reserved for the fee,
+// which the identity pays in credits, so the whole of them is spendable.
+export const maxShieldedTokenSpend = (spendable: RecoveredNoteWASM[]): ShieldedSpendEstimate => {
+  const sorted = sortByValueDesc(spendable).slice(0, SHIELDED_MAX_SPEND_NOTES)
+  const amount = sorted.reduce((total, note) => total + note.note.value, 0n)
+
+  return { amountCredits: amount, feeCredits: computeShieldedTokenFee(sorted.length), notesCount: sorted.length }
 }
 
 // The largest amount a single spend can send: across every note count up to the

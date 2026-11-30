@@ -43,6 +43,7 @@ describe('shielded token pools', () => {
   let walletRepository: any
   let identitiesRepository: any
   let keypairRepository: any
+  let shieldedTokensRepository: any
   let sdk: any
   let builder: any
   let shielded: ShieldedService
@@ -74,6 +75,7 @@ describe('shielded token pools', () => {
     }
     identitiesRepository = { getByIdentifier: jest.fn(async () => ({ identifier: IDENTITY, index: 0 })) }
     keypairRepository = {}
+    shieldedTokensRepository = { remember: jest.fn(), getAll: jest.fn(async () => []) }
 
     builder = {
       tokenShield: jest.fn(async () => new Uint8Array([1])),
@@ -145,7 +147,7 @@ describe('shielded token pools', () => {
 
   describe('shielding tokens', () => {
     const handle = async (payload: any = signedPayload): Promise<any> =>
-      await new ShieldTokenHandler(walletRepository, identitiesRepository, keypairRepository, sdk, shielded)
+      await new ShieldTokenHandler(walletRepository, shieldedTokensRepository, identitiesRepository, keypairRepository, sdk, shielded)
         .handle(event('SHIELD_TOKEN', payload))
 
     it('binds the action to the pool the token belongs to', async () => {
@@ -204,7 +206,7 @@ describe('shielded token pools', () => {
 
   describe('transferring tokens inside the pool', () => {
     const handle = async (payload: any = { ...signedPayload, toShieldedAddress: TO_ADDRESS }): Promise<any> =>
-      await new SendShieldedTokenTransferHandler(walletRepository, identitiesRepository, keypairRepository, sdk, shielded)
+      await new SendShieldedTokenTransferHandler(walletRepository, shieldedTokensRepository, identitiesRepository, keypairRepository, sdk, shielded)
         .handle(event('SEND_SHIELDED_TOKEN_TRANSFER', payload))
 
     it('spends notes of that token pool and confirms them afterwards', async () => {
@@ -223,7 +225,7 @@ describe('shielded token pools', () => {
     })
 
     it('requires a recipient and a positive amount', () => {
-      const handler = new SendShieldedTokenTransferHandler(walletRepository, identitiesRepository, keypairRepository, sdk, shielded)
+      const handler = new SendShieldedTokenTransferHandler(walletRepository, shieldedTokensRepository, identitiesRepository, keypairRepository, sdk, shielded)
 
       expect(handler.validatePayload({ ...signedPayload, toShieldedAddress: '' })).toMatch(/Recipient/)
       expect(handler.validatePayload({ ...signedPayload, toShieldedAddress: TO_ADDRESS, amount: '0' })).toMatch(/positive integer/)
@@ -233,7 +235,7 @@ describe('shielded token pools', () => {
 
   describe('unshielding tokens', () => {
     const handle = async (payload: any = signedPayload): Promise<any> =>
-      await new UnshieldTokenHandler(walletRepository, identitiesRepository, keypairRepository, sdk, shielded)
+      await new UnshieldTokenHandler(walletRepository, shieldedTokensRepository, identitiesRepository, keypairRepository, sdk, shielded)
         .handle(event('UNSHIELD_TOKEN', payload))
 
     it('credits the signing identity when no recipient is named', async () => {
@@ -251,7 +253,7 @@ describe('shielded token pools', () => {
 
     it('refuses a recipient identifier it cannot decode', () => {
       sdk.utils.validateIdentifier.mockImplementation((value: string) => value !== 'notAnIdentifier')
-      const handler = new UnshieldTokenHandler(walletRepository, identitiesRepository, keypairRepository, sdk, shielded)
+      const handler = new UnshieldTokenHandler(walletRepository, shieldedTokensRepository, identitiesRepository, keypairRepository, sdk, shielded)
 
       expect(handler.validatePayload({ ...signedPayload, recipientId: 'notAnIdentifier' })).toMatch(/recipient identity/)
     })
