@@ -62,7 +62,7 @@ export function AppConnectPermissions ({ identities, identitiesLoaded, selectedI
         {identities.length > 0
           ? (
             <>
-              <WebsitePermissionSelector type='identities' options={identities} selected={selectedIdentities} onChange={onIdentitiesChange} disabled={disabled} />
+              <WebsitePermissionSelector type='identities' options={identities} selected={selectedIdentities} onChange={onIdentitiesChange} disabled={disabled} showFullValues />
               {selectedIdentities.length > 0 && <Text size='xs' dim>The website can request L2 transaction signing for these identities. Each request needs your approval.</Text>}
             </>
             )
@@ -73,7 +73,7 @@ export function AppConnectPermissions ({ identities, identitiesLoaded, selectedI
         {loadingAddresses && <LoadingAddresses onSkip={onSkipAddresses} disabled={disabled} />}
         {addressesSkipped && <Text size='sm' weight='medium' dim className='self-start rounded-full bg-white px-2 py-1'>No L1 addresses selected</Text>}
         {addresses.data != null && (addresses.data.length > 0
-          ? <WebsitePermissionSelector type='addresses' options={addresses.data} selected={selectedAddresses} onChange={onAddressesChange} disabled={disabled} />
+          ? <WebsitePermissionSelector type='addresses' options={addresses.data} selected={selectedAddresses} onChange={onAddressesChange} disabled={disabled} showFullValues />
           : <Text size='xs' dim>This wallet has no L1 addresses available</Text>)}
         {(loadingAddresses || selectedAddresses.length > 0) && <Text size='xs' dim>Addresses from this wallet for receiving DASH.</Text>}
         {addresses.error != null && (

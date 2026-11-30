@@ -7,6 +7,7 @@ interface WebsitePermissionSelectorProps {
   selected: string[]
   onChange: (selected: string[]) => void
   disabled?: boolean
+  showFullValues?: boolean
 }
 
 const LABELS = {
@@ -18,12 +19,12 @@ function ChecklistRow ({ checked, onChange, children }: { checked: boolean, onCh
   return (
     <label className='flex items-center justify-between gap-3 px-3 py-2 rounded-xl hover:bg-dash-primary-dark-blue/[0.03] cursor-pointer'>
       {children}
-      <Checkbox checked={checked} onChange={onChange} shape='circle' size='sm' />
+      <Checkbox checked={checked} onChange={onChange} shape='circle' size='sm' className='shrink-0' />
     </label>
   )
 }
 
-export function WebsitePermissionSelector ({ type, options, selected, onChange, disabled = false }: WebsitePermissionSelectorProps): React.JSX.Element {
+export function WebsitePermissionSelector ({ type, options, selected, onChange, disabled = false, showFullValues = false }: WebsitePermissionSelectorProps): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const checklistId = useId()
   const chosen = options.filter(value => selected.includes(value))
@@ -65,7 +66,7 @@ export function WebsitePermissionSelector ({ type, options, selected, onChange, 
           )}
           {options.map(value => (
             <ChecklistRow key={value} checked={chosen.includes(value)} onChange={() => toggle(value)}>
-              <Identifier size='xs' avatar={type === 'identities'} highlight='both' middleEllipsis edgeChars={5} className='min-w-0'>
+              <Identifier size='xs' avatar={type === 'identities'} highlight='both' middleEllipsis={!showFullValues} edgeChars={5} linesAdjustment={false} className='min-w-0'>
                 {value}
               </Identifier>
             </ChecklistRow>
