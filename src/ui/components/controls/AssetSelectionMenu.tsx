@@ -73,6 +73,7 @@ interface AssetSelectionMenuProps {
   onAssetSelect: (asset: string) => void
   creditsBalance?: string
   tokens?: SelectableToken[]
+  children?: React.ReactNode
 }
 
 export const AssetSelectionMenu: React.FC<AssetSelectionMenuProps> = ({
@@ -81,7 +82,8 @@ export const AssetSelectionMenu: React.FC<AssetSelectionMenuProps> = ({
   selectedAsset,
   onAssetSelect,
   creditsBalance,
-  tokens = []
+  tokens = [],
+  children
 }) => {
   const [searchQuery, setSearchQuery] = useState('')
 
@@ -97,6 +99,7 @@ export const AssetSelectionMenu: React.FC<AssetSelectionMenuProps> = ({
 
     const query = searchQuery.toLowerCase()
     return allAssets.filter(asset =>
+      asset.value.toLowerCase().includes(query) ||
       asset.label.toLowerCase().includes(query) ||
       asset.symbol.toLowerCase().includes(query)
     )
@@ -120,6 +123,8 @@ export const AssetSelectionMenu: React.FC<AssetSelectionMenuProps> = ({
           colorScheme='default'
           className='w-full'
         />
+
+        {children}
 
         {/* Assets List */}
         <div className='flex flex-col gap-2.5'>

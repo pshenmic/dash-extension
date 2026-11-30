@@ -23,16 +23,16 @@ interface ConfirmStepProps {
   typedAmount: bigint | null
   rate: number | null
   isSubmitting: boolean
-  isPreview: boolean
   passwordError: string | null
   onPasswordChange: () => void
   onConfirm: (password: string) => void
 }
 
 // Step 3 of the send wizard: transfer details, password and the action button.
-export function ConfirmStep ({ draft, config, amount, balance, fee, received, isPrepaid, typedAmount, rate, isSubmitting, isPreview, passwordError, onPasswordChange, onConfirm }: ConfirmStepProps): React.JSX.Element {
+export function ConfirmStep ({ draft, config, amount, balance, fee, received, isPrepaid, typedAmount, rate, isSubmitting, passwordError, onPasswordChange, onConfirm }: ConfirmStepProps): React.JSX.Element {
   const [password, setPassword] = useState('')
-  const isProving = SHIELDED_MODES.includes(config.mode) || config.mode === 'coreShield'
+  const isShieldedToken = draft.asset.type === 'token' && (draft.from.type === 'shielded' || draft.to.type === 'shielded')
+  const isProving = SHIELDED_MODES.includes(config.mode) || config.mode === 'coreShield' || isShieldedToken
   const isCrossLayerFromCore = draft.from.type === 'core' && draft.to.type !== 'core'
   const isAmountReplaced = isPrepaid && typedAmount != null && typedAmount !== amount
 
@@ -57,16 +57,14 @@ export function ConfirmStep ({ draft, config, amount, balance, fee, received, is
       <Banner variant='warning' message={isAmountReplaced ? interruptedTransferMessage(formatDashAmount(amount, balance.decimals)) : null} />
       <Banner variant='warning' message={WITHDRAW_WARNINGS[config.mode] ?? null} />
 
-      {!isPreview && (
-        <PasswordField
-          label='Password'
-          value={password}
-          onChange={(value) => { setPassword(value); onPasswordChange() }}
-          placeholder='Your Password'
-          error={passwordError}
-          variant='outlined'
-        />
-      )}
+      <PasswordField
+        label='Password'
+        value={password}
+        onChange={(value) => { setPassword(value); onPasswordChange() }}
+        placeholder='Your Password'
+        error={passwordError}
+        variant='outlined'
+      />
 
       {isCrossLayerFromCore && <Text size='xs' dim className='text-center -mb-3'>{KEEP_OPEN_MESSAGE}</Text>}
 
@@ -74,10 +72,10 @@ export function ConfirmStep ({ draft, config, amount, balance, fee, received, is
         colorScheme='brand'
         size='xl'
         className='w-full'
-        disabled={isSubmitting || (!isPreview && password === '')}
+        disabled={isSubmitting || password === ''}
         onClick={() => onConfirm(password)}
       >
-        {isPreview ? 'Simulate transfer' : isSubmitting ? (isProving ? 'Building proof - keep this open...' : 'Sending...') : config.confirmLabel}
+        {isSubmitting ? (isProving ? 'Building proof - keep this open...' : 'Sending...') : config.confirmLabel}
       </Button>
     </div>
   )

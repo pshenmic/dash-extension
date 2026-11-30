@@ -85,27 +85,32 @@ const WITHDRAWAL = {
 export const SHIELDED_TOKEN_DETAILS: Partial<Record<TransferMode, DirectionDetails>> = {
   tokenShield: {
     ...SINGLE_HASH,
-    hashes: [],
     confirmLabel: 'Shield',
     hasProgress: true,
-    successMessage: 'Simulation complete. No funds were moved.',
+    successMessage: SENT_TO_OWN_SHIELDED,
     feeSource: 'identityEstimate',
     infoCard: {
       title: 'Shield tokens',
-      text: 'Your sender identity and amount are public when tokens enter the pool. Your identity pays the fee in DASH credits.'
+      text: 'Your sender identity and amount are public when tokens enter the pool. Your identity pays the fee in Dash credits.'
+    }
+  },
+  tokenUnshield: {
+    ...SINGLE_HASH,
+    confirmLabel: 'Unshield',
+    hasProgress: true,
+    successMessage: SENT_TO_IDENTITY,
+    feeSource: 'shieldedEstimate',
+    infoCard: {
+      title: 'Unshield tokens',
+      text: 'The recipient identity and amount are public when tokens leave the pool.'
     }
   },
   shieldedTokenTransfer: {
     ...SINGLE_HASH,
-    hashes: [],
     confirmLabel: 'Send',
     hasProgress: true,
-    successMessage: 'Simulation complete. No funds were moved.',
-    feeSource: 'shieldedEstimate',
-    infoCard: {
-      title: 'Shielded token transfer',
-      text: 'Tokens stay in their shielded pool. The fee comes from your shielded DASH balance.'
-    }
+    successMessage: SENT_TO_SHIELDED_ADDRESS,
+    feeSource: 'shieldedEstimate'
   }
 }
 

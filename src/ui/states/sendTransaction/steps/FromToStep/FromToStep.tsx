@@ -41,6 +41,8 @@ interface FromToStepProps {
   onOpenRecipients: () => void
   advancedSummary: React.ReactNode
   unfinishedOperations: React.ReactNode
+  feePayer?: React.ReactNode
+  availabilityMessage?: string | null
   onNext: () => void
 }
 
@@ -68,10 +70,12 @@ export function FromToStep ({
   onOpenRecipients,
   advancedSummary,
   unfinishedOperations,
+  feePayer,
+  availabilityMessage,
   onNext
 }: FromToStepProps): React.JSX.Element {
   const fromOptions = typeOrder.map((type): EndpointTypeOption => {
-    const reason = getSourceUnavailableReason(type, draft.asset, capabilities)
+    const reason = getSourceUnavailableReason(type, type === draft.from.type ? draft.asset : { type: 'dash' }, capabilities)
     const hint = reason != null ? UNAVAILABLE_REASON_HINTS[reason] : undefined
     return { type, disabled: reason != null, hint }
   })
@@ -111,6 +115,7 @@ export function FromToStep ({
             rate={rate}
             shielded={shielded}
           />
+          {feePayer}
         </EndpointCard>
 
         <EndpointCard
@@ -166,6 +171,8 @@ export function FromToStep ({
           {infoCard.text.replace(FEE_PLACEHOLDER, feeText)}
         </InfoCard>
       )}
+
+      {availabilityMessage != null && <Text size='sm' dim>{availabilityMessage}</Text>}
 
       {unfinishedOperations}
 

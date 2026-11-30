@@ -52,32 +52,35 @@ describe('resolveDirection', () => {
   })
 
   describe('token asset', () => {
-    it('allows only identity -> identity as tokenTransfer', () => {
+    it('keeps identity -> identity as tokenTransfer', () => {
       const result = resolveDirection('identity', 'identity', TOKEN, SEED)
 
       expect(result.supported && result.config.mode).toBe('tokenTransfer')
-      expect(supportedTargets('identity', TOKEN, SEED)).toEqual(['identity'])
     })
 
-    it('disables non-identity senders', () => {
-      for (const from of ['core', 'platformAddress', 'shielded'] as EndpointType[]) {
+    it('allows shielding a token from an identity in a seed wallet', () => {
+      expect(supportedTargets('identity', TOKEN, SEED)).toEqual(['identity', 'shielded'])
+      expect(resolveDirection('identity', 'shielded', TOKEN, SEED)).toMatchObject({
+        supported: true,
+        config: { mode: 'tokenShield', hasProgress: true, hashes: ['single'] }
+      })
+      expect(resolveDirection('identity', 'shielded', TOKEN, KEYSTORE)).toMatchObject({
+        supported: false,
+        reason: 'noAddressLayer'
+      })
+    })
+
+    it('allows shielded tokens to be sent to a shielded address or unshielded to an identity', () => {
+      expect(supportedTargets('shielded', TOKEN, SEED)).toEqual(['identity', 'shielded'])
+      expect(resolveDirection('shielded', 'identity', TOKEN, SEED)).toMatchObject({ supported: true, config: { mode: 'tokenUnshield' } })
+      expect(resolveDirection('shielded', 'shielded', TOKEN, SEED)).toMatchObject({ supported: true, config: { mode: 'shieldedTokenTransfer' } })
+      expect(resolveDirection('shielded', 'identity', TOKEN, KEYSTORE)).toMatchObject({ supported: false, reason: 'noAddressLayer' })
+    })
+
+    it('disables Core and platform address senders', () => {
+      for (const from of ['core', 'platformAddress'] as EndpointType[]) {
         expect(resolveDirection(from, 'identity', TOKEN, SEED)).toMatchObject({ supported: false, reason: 'tokenRequiresIdentity' })
       }
-    })
-  })
-
-  describe('shielded token preview', () => {
-    const token: AssetId = { ...TOKEN, shieldedPreview: true }
-
-    it('can enter a token pool from Identity and transfer within it', () => {
-      expect(resolveDirection('identity', 'shielded', token, SEED)).toMatchObject({ supported: true, config: { mode: 'tokenShield' } })
-      expect(resolveDirection('shielded', 'shielded', token, SEED)).toMatchObject({ supported: true, config: { mode: 'shieldedTokenTransfer' } })
-    })
-
-    it('limits the preview to a shielded destination and requires address support', () => {
-      expect(supportedTargets('shielded', token, SEED)).toEqual(['shielded'])
-      expect(supportedTargets('identity', token, KEYSTORE)).toEqual([])
-      expect(supportedTargets('core', token, SEED)).toEqual([])
     })
   })
 

@@ -88,10 +88,10 @@ export function TransferDetails ({ draft, amount, balance, fee: pricedFee, feeEx
             : <><Text size='xs' weight='medium'>{feeLabel}</Text><UsdChip label={dashAmountToUsd(fee?.amount ?? null, fee?.decimals ?? 0, rate)} accent={false} /></>}
           className='!bg-transparent !py-0'
         />
-        {fee?.payer != null && (
+        {!isDash && (draft.from.type === 'shielded' || draft.to.type === 'shielded') && (
           <SummaryRow
             label='Fee paid from:'
-            value={<Text size='xs' weight='medium'>{fee.payer === 'identity' ? 'Identity balance' : 'Shielded DASH'}</Text>}
+            value={draft.from.type === 'shielded' && draft.from.identityId != null ? <IdentityValue identifier={draft.from.identityId} /> : <Text size='xs' weight='medium'>Identity balance</Text>}
             className='!bg-transparent !py-0'
           />
         )}

@@ -14,6 +14,7 @@ export type TransferMode =
   | 'creditTransfer'
   | 'tokenTransfer'
   | 'tokenShield'
+  | 'tokenUnshield'
   | 'shieldedTokenTransfer'
   | 'fund'
   | 'send'
@@ -38,7 +39,7 @@ export type EndpointType = 'core' | 'identity' | 'platformAddress' | 'shielded'
 // Pair of endpoint types, e.g. 'core->identity'.
 export type Direction = `${EndpointType}->${EndpointType}`
 
-export type AssetId = { type: 'dash' } | { type: 'token', tokenId: string, shieldedPreview?: true }
+export type AssetId = { type: 'dash' } | { type: 'token', tokenId: string }
 
 // Screens of the send wizard.
 export type WizardStep = 'fromTo' | 'amount' | 'confirm' | 'progress' | 'result' | 'error'

@@ -14,7 +14,6 @@ import type { PlatformFeeEstimateState } from './usePlatformFeeEstimate'
 export interface TransferFee {
   amount: bigint
   decimals: number
-  payer?: 'identity' | 'shielded'
   // Fee comes out of the amount instead of on top of it.
   takenFromAmount?: boolean
   // Fallback with a safety margin while the estimate is unknown.
@@ -29,6 +28,7 @@ interface TransferFeeParams {
   coreEstimate: CoreTransferEstimate
   platformEstimate: PlatformFeeEstimateState
   network: NetworkType
+  shieldedTokenFee: bigint | null
   shieldedSpendEstimates: Partial<Record<ShieldedSpendKind, ShieldedSpendEstimate>>
 }
 
@@ -65,8 +65,11 @@ export const coreMaxAmount = (config: DirectionConfig | null, recipients: number
 }
 
 // Estimated network fee of the transfer, a fallback with a safety margin while the estimate is unknown; null while it cannot be priced.
-export function useTransferFee ({ config, draft, coreEstimate, platformEstimate, network, shieldedSpendEstimates }: TransferFeeParams): TransferFee | null {
-  if (config == null) return null
+export function useTransferFee ({ config, draft, coreEstimate, platformEstimate, network, shieldedTokenFee, shieldedSpendEstimates }: TransferFeeParams): TransferFee | null {
+  if (config == null || config.mode === 'tokenShield') return null
+  if (config.mode === 'tokenUnshield' || config.mode === 'shieldedTokenTransfer') {
+    return shieldedTokenFee != null ? { amount: shieldedTokenFee, decimals: PLATFORM_DASH_DECIMALS, isApproximate: true } : null
+  }
   if (config.feeSource === 'coreEstimate') {
     const { feeDuffs, isFeeFallback, isFeeLoading } = coreEstimate
     return feeDuffs != null ? { amount: feeDuffs, decimals: CORE_DASH_DECIMALS, isApproximate: isFeeFallback, isLoading: isFeeLoading } : null

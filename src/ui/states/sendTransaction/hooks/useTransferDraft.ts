@@ -31,7 +31,8 @@ export const transferDraftReducer = (draft: TransferDraft, action: TransferDraft
       return withTarget({
         ...draft,
         from: { ...draft.from, type: action.endpointType },
-        amount: draft.asset.type === 'token' && draft.asset.shieldedPreview === true ? '' : draft.amount,
+        asset: { type: 'dash' },
+        amount: draft.asset.type === 'token' ? '' : draft.amount,
         changeAddress: null
       }, action.capabilities)
     case 'setFromIdentity':
@@ -44,7 +45,7 @@ export const transferDraftReducer = (draft: TransferDraft, action: TransferDraft
     case 'setShieldToMyself':
       return { ...draft, to: { ...draft.to, recipient: '', shieldToMyself: action.value } }
     case 'setAsset': {
-      const from = action.asset.type === 'token' && action.asset.shieldedPreview !== true
+      const from = action.asset.type === 'token' && draft.from.type !== 'shielded'
         ? { ...draft.from, type: 'identity' as const }
         : draft.from
       return withTarget({ ...draft, from, asset: action.asset, amount: '' }, action.capabilities)
