@@ -52,6 +52,29 @@ How much the wallet holds on Core. It is named after the layer because the walle
 
 Nothing else about the wallet comes back: the transaction count, the used addresses and the explorer's next free index stay inside the extension.
 
+## `signer.signCoreTransaction()`
+
+```ts
+signCoreTransaction (hex: string): Promise<SignedCoreTransaction>
+
+interface SignedCoreTransaction {
+  signedHex: string // the transaction with this wallet's signatures
+  txid: string      // its id on the network, once you send it
+}
+```
+
+Asks the user to sign a Core (L1) transaction your site built. Opens the extension's approval window, resolves with the signed bytes, and rejects when the user declines or closes it.
+
+**Nothing is broadcast.** Sending the transaction is yours to do, which is the difference from `requestTransfer({ address, amountDuffs, fromAddress })`, where the extension builds and sends the payment itself.
+
+Every input must be an unspent output of the connected wallet: there is no key for anything else, and a half-signed transaction would be no use to you. An input may carry the locking script of the output it spends, which is what the signature commits to, or nothing at all - the extension fills that in. An input carrying anything else is refused as already signed.
+
+The bytes must be an ordinary transaction and must be exactly what they claim: a special transaction type or extra payload, anything that does not serialize back to what you sent, the same input listed twice, and a transaction with no inputs or no outputs are all refused before the user is asked.
+
+Nothing about the transaction is taken on your word. The extension decodes it, prices every input from its own unspent outputs, and shows the user what leaves which address, where it goes, and what is left as the fee. If the two of you disagree about any of that, the user sees the extension's version.
+
+**Rejects** with `Transaction signing was rejected` if the user says no or closes the window, `Input <txid>:<vout> is not an unspent output of this wallet`, `Input <txid>:<vout> is already signed, or does not spend <address>`, `The transaction pays out more than its inputs hold`, and a timeout error after 3 minutes.
+
 ## `dashPlatformExtension.requestTransfer()`
 
 ```ts
@@ -214,6 +237,8 @@ A failed request produces a `response` message with `payload: null` and the reas
 | `<address> is not a <network> Core address` | Only a Core address of the wallet's network can be paid |
 | `<address> is a <network> Core address, but the wallet is on <network>` | A Core address of the other network |
 | `Payment request <id> not found` | Unknown payment, or one another origin made |
+| `hex must be an even number of hexadecimal characters` | `signCoreTransaction` was not given transaction bytes |
+| `Signing a transaction is only supported for a seedphrase wallet` | The wallet holds no seed to derive input keys from |
 | `No wallet loaded in the extension` | The user has no wallet |
 | `State transition has no owner identity to check the connection against` | For example, an identity creation transition |
 | `State transition owner <id> is not granted to this application` | The owner isn't a granted identity |
@@ -221,3 +246,5 @@ A failed request produces a `response` message with `payload: null` and the reas
 ## Internal API
 
 The popup and the extension's backend use a separate private API over `chrome.runtime` messaging. Web pages can't reach it and it isn't a stable contract. Its methods are listed in [`src/types/enums/MessagingMethods.ts`](src/types/enums/MessagingMethods.ts).
+
+The id a queued request is known by is opaque and belongs to that request alone: asking again while it is waiting returns the same one, but a request that expired is replaced by a new one under a different id, and the old id answers nothing. A screen holding an id that is gone should send the user back to the website to ask again.
