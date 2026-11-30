@@ -6,10 +6,14 @@ import { MessagingMethods } from '../../types/enums/MessagingMethods'
 import { PublicAPIHandler } from './PublicAPIHandler'
 import { ConnectAppHandler } from './public/connectApp'
 import { RequestStateTransitionApprovalHandler } from './public/requestStateTransitionApproval'
+import { RequestMessageSignatureHandler } from './public/requestMessageSignature'
+import { MessageSignaturesRepository } from '../repository/MessageSignaturesRepository'
+import { GetWalletBalanceHandler } from './public/getWalletBalance'
 import { IdentitiesRepository } from '../repository/IdentitiesRepository'
 import { WalletRepository } from '../repository/WalletRepository'
 import { StateTransitionsRepository } from '../repository/StateTransitionsRepository'
 import type { StateTransitionInspector } from '../../types/StateTransitionInspection'
+import type { WalletBalanceReader } from '../../types/WalletBalanceReader'
 
 /**
  * The entire interface a webpage talks to, served beside the website.
@@ -33,12 +37,13 @@ export class PublicAPI {
   identitiesRepository: IdentitiesRepository
   walletRepository: WalletRepository
   stateTransitionsRepository: StateTransitionsRepository
+  messageSignaturesRepository: MessageSignaturesRepository
 
   handlers: {
     [key: string]: PublicAPIHandler
   }
 
-  constructor (storageAdapter: StorageAdapter, inspectStateTransition: StateTransitionInspector) {
+  constructor (storageAdapter: StorageAdapter, inspectStateTransition: StateTransitionInspector, readWalletBalance: WalletBalanceReader) {
     this.storageAdapter = storageAdapter
 
     const appConnectRepository = new AppConnectRepository(storageAdapter)
@@ -48,10 +53,13 @@ export class PublicAPI {
     this.identitiesRepository = identitiesRepository
     this.walletRepository = new WalletRepository(storageAdapter, identitiesRepository)
     this.stateTransitionsRepository = new StateTransitionsRepository(storageAdapter)
+    this.messageSignaturesRepository = new MessageSignaturesRepository(storageAdapter)
 
     this.handlers = {
       [MessagingMethods.CONNECT_APP]: new ConnectAppHandler(appConnectRepository, identitiesRepository, this.walletRepository, storageAdapter),
-      [MessagingMethods.REQUEST_STATE_TRANSITION_APPROVAL]: new RequestStateTransitionApprovalHandler(this.stateTransitionsRepository, inspectStateTransition)
+      [MessagingMethods.REQUEST_STATE_TRANSITION_APPROVAL]: new RequestStateTransitionApprovalHandler(this.stateTransitionsRepository, inspectStateTransition),
+      [MessagingMethods.REQUEST_MESSAGE_SIGNATURE]: new RequestMessageSignatureHandler(this.messageSignaturesRepository),
+      [MessagingMethods.GET_WALLET_BALANCE]: new GetWalletBalanceHandler(readWalletBalance, storageAdapter)
     }
   }
 
