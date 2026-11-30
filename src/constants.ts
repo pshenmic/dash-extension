@@ -79,6 +79,17 @@ export const CORE_FEE_PER_BYTE = 1n
 // input) * 3000 duffs/kB dustRelayFee. Outputs at or below it are non-standard,
 // so an amount that small is rejected and change that small is dropped into the fee.
 export const CORE_DUST_THRESHOLD = 546n
+
+// ── Website payment requests ─────────────────────────────────────────────────
+// How long a request waits for the user. After that the website stops waiting
+// and the backend refuses to confirm it.
+export const PAYMENT_REQUEST_TTL_MS = 10 * 60 * 1000
+// How long the website waits for a confirmed payment to finish. Sized for the
+// slowest route: a chain through an asset lock, or a shielded proof.
+export const PAYMENT_PROCESSING_TIMEOUT_MS = BLOCKCHAIN_MESSAGING_TIMEOUT
+export const PAYMENT_POLL_INTERVAL_MS = 500
+// Core's MAX_MONEY: no amount above it is a valid payment on any layer.
+export const MAX_PAYMENT_DUFFS = 21_000_000n * 100_000_000n
 // dashscan takes the address list in the query string; chunk it so a wallet with
 // many used addresses cannot blow the URL length limit.
 export const CORE_UTXO_ADDRESS_BATCH = 50

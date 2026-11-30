@@ -52,6 +52,28 @@ How much the wallet holds on Core. It is named after the layer because the walle
 
 Nothing else about the wallet comes back: the transaction count, the used addresses and the explorer's next free index stay inside the extension.
 
+## `dashPlatformExtension.requestSendPayment()`
+
+```ts
+requestSendPayment (params: { address: string, amountDuffs: string }): Promise<SendPaymentResult>
+
+interface SendPaymentResult {
+  id: string            // this payment, as the extension named it
+  address: string       // the recipient, as the extension parsed it
+  amountDuffs: string   // what the recipient receives; fees come on top
+  delivery: 'sent' | 'queued'
+  transactions: Array<{ type: 'core', txid: string } | { type: 'platform', stateTransitionHash: string }>
+}
+```
+
+Asks the user to pay an address. Opens the extension's confirmation window, resolves once the payment is on the network, and rejects when the user declines, closes the window, or the payment cannot be made.
+
+`address` may be a Core, Platform or Orchard address of the wallet's current network; today only a Core recipient can be paid, and anything else is refused by name. `amountDuffs` is a positive integer string of duffs, what the recipient receives - the sender pays the fee on top, and the user sees it before confirming.
+
+Every call is a payment of its own. The same address and amount asked for twice are two payments and two confirmations.
+
+**Rejects** with `Payment was rejected: the confirmation window was closed`, `Payment request expired before it was confirmed`, `Payment request was cancelled because the wallet or network changed`, or whatever stopped the payment itself. A rejection means nothing was paid, with one exception: if a confirmed payment is still running when the website stops waiting, the error says so rather than claiming it failed.
+
 ## `signer.signAndBroadcast()`
 
 ```ts
@@ -183,6 +205,9 @@ A failed request produces a `response` message with `payload: null` and the reas
 | `Could not find handler for method <method>` | Unknown method |
 | `Invalid payload: <reason>` | The payload failed validation |
 | `Connection must be requested for the calling origin <origin>` | `url` doesn't match the page's origin |
+| `The current wallet cannot make payments: it has no seed phrase` | `requestSendPayment` on a keystore wallet |
+| `Payments to <kind> are not supported yet` | No route pays that kind of recipient |
+| `Payment request <id> not found` | Unknown payment, or one another origin made |
 | `No wallet loaded in the extension` | The user has no wallet |
 | `State transition has no owner identity to check the connection against` | For example, an identity creation transition |
 | `State transition owner <id> is not granted to this application` | The owner isn't a granted identity |
