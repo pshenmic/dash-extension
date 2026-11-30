@@ -7,7 +7,6 @@ interface WebsitePermissionSelectorProps {
   selected: string[]
   onChange: (selected: string[]) => void
   disabled?: boolean
-  showFullValues?: boolean
 }
 
 const LABELS = {
@@ -24,7 +23,7 @@ function ChecklistRow ({ checked, onChange, children }: { checked: boolean, onCh
   )
 }
 
-export function WebsitePermissionSelector ({ type, options, selected, onChange, disabled = false, showFullValues = false }: WebsitePermissionSelectorProps): React.JSX.Element {
+export function WebsitePermissionSelector ({ type, options, selected, onChange, disabled = false }: WebsitePermissionSelectorProps): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const checklistId = useId()
   const chosen = options.filter(value => selected.includes(value))
@@ -66,7 +65,7 @@ export function WebsitePermissionSelector ({ type, options, selected, onChange, 
           )}
           {options.map(value => (
             <ChecklistRow key={value} checked={chosen.includes(value)} onChange={() => toggle(value)}>
-              <Identifier size='xs' avatar={type === 'identities'} highlight='both' middleEllipsis={!showFullValues} edgeChars={5} linesAdjustment={false} className='min-w-0'>
+              <Identifier size='xs' avatar={type === 'identities'} highlight='both' linesAdjustment={false} className='min-w-0'>
                 {value}
               </Identifier>
             </ChecklistRow>

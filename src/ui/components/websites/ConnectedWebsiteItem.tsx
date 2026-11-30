@@ -34,7 +34,8 @@ export const ConnectedWebsiteItem: React.FC<ConnectedWebsiteItemProps> = ({
   onPermissionChange
 }) => {
   const [faviconFailed, setFaviconFailed] = useState(false)
-  const hasUnavailableAddresses = website.addresses.some(address => walletAddresses?.includes(address) !== true)
+  const grantedAddresses = website.addresses ?? []
+  const hasUnavailableAddresses = grantedAddresses.some(address => walletAddresses?.includes(address) !== true)
 
   return (
     <div className='flex flex-col gap-3 p-4 rounded-3xl bg-dash-primary-dark-blue/[0.03]'>
@@ -65,11 +66,11 @@ export const ConnectedWebsiteItem: React.FC<ConnectedWebsiteItemProps> = ({
           : <Text size='xs' dim>This wallet has no identities yet</Text>}
 
         {walletAddresses != null && walletAddresses.length > 0 && (
-          <WebsitePermissionSelector type='addresses' options={walletAddresses} selected={website.addresses} onChange={values => onPermissionChange(website.id, 'addresses', values)} disabled={disabled} />
+          <WebsitePermissionSelector type='addresses' options={walletAddresses} selected={grantedAddresses} onChange={values => onPermissionChange(website.id, 'addresses', values)} disabled={disabled} />
         )}
         {hasUnavailableAddresses && (
           <div className='flex flex-wrap items-center gap-2'>
-            <Text size='xs' dim>{website.addresses.length} L1 address{website.addresses.length === 1 ? '' : 'es'} shared</Text>
+            <Text size='xs' dim>{grantedAddresses.length} L1 address{grantedAddresses.length === 1 ? '' : 'es'} shared</Text>
             <Button size='sm' colorScheme='lightBlue' disabled={disabled} onClick={() => onPermissionChange(website.id, 'addresses', [])}>
               Revoke L1 access
             </Button>
