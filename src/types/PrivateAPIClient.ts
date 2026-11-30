@@ -48,6 +48,10 @@ import { ShieldTokenPayload } from './messages/payloads/ShieldTokenPayload'
 import { UnshieldTokenPayload } from './messages/payloads/UnshieldTokenPayload'
 import { SendShieldedTokenTransferPayload } from './messages/payloads/SendShieldedTokenTransferPayload'
 import { GetShieldedTokenBalanceResponse } from './messages/response/GetShieldedTokenBalanceResponse'
+import { GetShieldedTokenBalancesPayload } from './messages/payloads/GetShieldedTokenBalancesPayload'
+import { GetShieldedTokenBalancesResponse } from './messages/response/GetShieldedTokenBalancesResponse'
+import { EstimateShieldedTokenTransferPayload } from './messages/payloads/EstimateShieldedTokenTransferPayload'
+import { EstimateShieldedTokenTransferResponse } from './messages/response/EstimateShieldedTokenTransferResponse'
 import { ShieldTokenResponse } from './messages/response/ShieldTokenResponse'
 import { UnshieldTokenResponse } from './messages/response/UnshieldTokenResponse'
 import { SendShieldedTokenTransferResponse } from './messages/response/SendShieldedTokenTransferResponse'
@@ -769,6 +773,21 @@ export class PrivateAPIClient {
     const payload: GetShieldedTokenBalancePayload = { tokenId, password, account }
 
     return await this._rpcCall(MessagingMethods.GET_SHIELDED_TOKEN_BALANCE, payload)
+  }
+
+  // Everything this wallet holds across token pools. Without `tokenIds` it
+  // answers for the tokens the wallet has used itself; one pool is one read of
+  // its whole note set, so a long list is a slow call.
+  async getShieldedTokenBalances (password: string, tokenIds?: string[], account?: number): Promise<GetShieldedTokenBalancesResponse> {
+    const payload: GetShieldedTokenBalancesPayload = { password, tokenIds, account }
+
+    return await this._rpcCall(MessagingMethods.GET_SHIELDED_TOKEN_BALANCES, payload)
+  }
+
+  // What a transfer out of a token pool will cost the signing identity, and
+  // the largest one it could make. Omit the amount to ask only for the maximum.
+  async estimateShieldedTokenTransfer (params: EstimateShieldedTokenTransferPayload): Promise<EstimateShieldedTokenTransferResponse> {
+    return await this._rpcCall(MessagingMethods.ESTIMATE_SHIELDED_TOKEN_TRANSFER, params)
   }
 
   // Token balance -> the token's pool. Takes the payload whole: a token action names
