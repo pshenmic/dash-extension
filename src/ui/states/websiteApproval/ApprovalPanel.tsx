@@ -23,6 +23,7 @@ interface ApprovalPanelProps {
   origin?: string
   notice?: string | null
   status?: ApprovalStatus
+  centerStatus?: boolean
   children?: React.ReactNode
   centeredContent?: React.ReactNode
   approve?: (password: string) => Promise<void>
@@ -35,7 +36,7 @@ interface ApprovalPanelProps {
 }
 
 export function ApprovalPanel ({
-  title, showLogo, origin, notice, status, children, centeredContent, approve, approveLabel = 'Approve',
+  title, showLogo, origin, notice, status, centerStatus, children, centeredContent, approve, approveLabel = 'Approve',
   approvingLabel = 'Approving…', approvalDisabled = false, needsPassword = true, reject, refresh
 }: ApprovalPanelProps): React.JSX.Element {
   const [password, setPassword] = useState('')
@@ -44,6 +45,8 @@ export function ApprovalPanel ({
   const busyRef = useRef(false)
   const busy = action != null
   const canApprove = approve != null && !approvalDisabled && (!needsPassword || password.length > 0)
+  const statusHidden = status == null || status.visuallyHidden === true
+  const statusCentered = centerStatus === true && !statusHidden
 
   const run = async (type: NonNullable<typeof action>, execute: () => Promise<void>): Promise<void> => {
     if (busyRef.current) return
@@ -81,18 +84,20 @@ export function ApprovalPanel ({
         </fieldset>
       )}
 
-      <div role='status' className={status == null || status.visuallyHidden === true ? 'sr-only' : 'max-w-full self-start'}>
-        {status != null && (status.visuallyHidden === true
-          ? status.label
-          : (
-            <Badge color={status.color} variant='flat' size='xs' shape='pill' className='max-w-full whitespace-normal !px-3 !py-1.5'>
-              <span className={statusTextClasses[status.color]}>{status.label}</span>
-            </Badge>
-            ))}
+      <div className={statusCentered ? 'flex min-w-0 grow flex-col justify-center gap-2' : 'contents'}>
+        <div role='status' className={statusHidden ? 'sr-only' : `max-w-full ${statusCentered ? 'self-center text-center' : 'self-start'}`}>
+          {status != null && (status.visuallyHidden === true
+            ? status.label
+            : (
+              <Badge color={status.color} variant='flat' size='xs' shape='pill' className='max-w-full whitespace-normal !px-3 !py-1.5'>
+                <span className={statusTextClasses[status.color]}>{status.label}</span>
+              </Badge>
+              ))}
+        </div>
+        {(error ?? notice) != null && (
+          <Banner variant='error' message={error ?? notice ?? ''} />
+        )}
       </div>
-      {(error ?? notice) != null && (
-        <Banner variant='error' message={error ?? notice ?? ''} />
-      )}
       {centeredContent != null && (
         <div className='flex min-w-0 grow flex-col justify-center gap-2'>{centeredContent}</div>
       )}

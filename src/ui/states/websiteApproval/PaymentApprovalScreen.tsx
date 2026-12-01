@@ -122,6 +122,7 @@ export default function PaymentApprovalScreen ({ id }: ApprovalScreenProps): Rea
       origin={origin}
       notice={notice ?? (pending && sources.length === 0 ? 'No payment source is available for this recipient.' : null)}
       status={statuses[status]}
+      centerStatus={completed || rejection || status === PaymentRequestStatus.failed}
       centeredContent={sent ? transactionLinks : undefined}
       approve={resume}
       approveLabel='Resume payment'

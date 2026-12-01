@@ -36,6 +36,7 @@ export function SignatureApproval ({ title, showLogo, request, children, approve
       origin={request.origin}
       notice={request.error}
       status={statuses[request.status]}
+      centerStatus={!pending}
       approve={pending && approve != null
         ? async password => {
           const { success } = await api.checkPassword(password)

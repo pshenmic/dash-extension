@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { Button, Text, WebIcon } from 'dash-ui-kit/react'
 import { WebsitePermissionButton } from './WebsitePermissionButton'
-import { WebsitePermissionSelector } from './WebsitePermissionSelector'
+import { WebsitePermissionSelectors, type WebsitePermission } from './WebsitePermissionSelector'
 import { getFaviconUrl } from '../../../utils'
 import type { AppConnect } from '../../../types'
 
@@ -37,6 +37,24 @@ export const ConnectedWebsiteItem: React.FC<ConnectedWebsiteItemProps> = ({
   const [faviconFailed, setFaviconFailed] = useState(false)
   const grantedAddresses = website.addresses ?? []
   const hasUnavailableAddresses = grantedAddresses.some(address => walletAddresses?.includes(address) !== true)
+  const permissions: WebsitePermission[] = []
+
+  if (walletIdentities.length > 0) {
+    permissions.push({
+      type: 'identities',
+      options: walletIdentities,
+      selected: website.identities,
+      onChange: values => onPermissionChange(website.id, 'identities', values)
+    })
+  }
+  if (walletAddresses != null && walletAddresses.length > 0) {
+    permissions.push({
+      type: 'addresses',
+      options: walletAddresses,
+      selected: grantedAddresses,
+      onChange: values => onPermissionChange(website.id, 'addresses', values)
+    })
+  }
 
   return (
     <div className='flex flex-col gap-3 p-4 rounded-3xl bg-dash-primary-dark-blue/[0.03]'>
@@ -62,13 +80,8 @@ export const ConnectedWebsiteItem: React.FC<ConnectedWebsiteItemProps> = ({
       </div>
 
       <div className='flex flex-col gap-2'>
-        {walletIdentities.length > 0
-          ? <WebsitePermissionSelector type='identities' options={walletIdentities} selected={website.identities} onChange={values => onPermissionChange(website.id, 'identities', values)} disabled={disabled} />
-          : <Text size='xs' dim>This wallet has no identities yet</Text>}
-
-        {walletAddresses != null && walletAddresses.length > 0 && (
-          <WebsitePermissionSelector type='addresses' options={walletAddresses} selected={grantedAddresses} onChange={values => onPermissionChange(website.id, 'addresses', values)} disabled={disabled} />
-        )}
+        {walletIdentities.length === 0 && <Text size='xs' dim>This wallet has no identities yet</Text>}
+        {permissions.length > 0 && <WebsitePermissionSelectors permissions={permissions} disabled={disabled} />}
         {hasUnavailableAddresses && (
           <div className='flex flex-wrap items-center gap-2'>
             <Text size='xs' dim>{grantedAddresses.length} L1 address{grantedAddresses.length === 1 ? '' : 'es'} shared</Text>
