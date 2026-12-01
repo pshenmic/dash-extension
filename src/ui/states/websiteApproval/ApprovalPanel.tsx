@@ -1,0 +1,108 @@
+import React, { useRef, useState } from 'react'
+import { Button, Text } from 'dash-ui-kit/react'
+import { Banner } from '../../components/cards'
+import { PasswordField } from '../../components/forms'
+import { TitleBlock } from '../../components/layout/TitleBlock'
+
+interface ApprovalPanelProps {
+  title: string
+  showLogo?: boolean
+  origin?: string
+  notice?: string | null
+  status?: string
+  children?: React.ReactNode
+  approve?: (password: string) => Promise<void>
+  approveLabel?: string
+  approvingLabel?: string
+  approvalDisabled?: boolean
+  needsPassword?: boolean
+  reject?: () => Promise<void>
+  refresh?: () => Promise<void>
+}
+
+export function ApprovalPanel ({
+  title, showLogo, origin, notice, status, children, approve, approveLabel = 'Approve',
+  approvingLabel = 'Approving…', approvalDisabled = false, needsPassword = true, reject, refresh
+}: ApprovalPanelProps): React.JSX.Element {
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [action, setAction] = useState<'approve' | 'reject' | 'refresh' | null>(null)
+  const busyRef = useRef(false)
+  const busy = action != null
+  const canApprove = approve != null && !approvalDisabled && (!needsPassword || password.length > 0)
+
+  const run = async (type: NonNullable<typeof action>, execute: () => Promise<void>): Promise<void> => {
+    if (busyRef.current) return
+
+    busyRef.current = true
+    setAction(type)
+    setError(null)
+    setPassword('')
+
+    try {
+      await execute()
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'The request could not be processed.')
+    } finally {
+      busyRef.current = false
+      setAction(null)
+    }
+  }
+
+  const submit = (event: React.FormEvent<HTMLFormElement>): void => {
+    event.preventDefault()
+    if (canApprove) void run('approve', async () => { await approve(password) })
+  }
+
+  return (
+    <form className='screen-content website-approval-form min-h-0 min-w-0 flex-1 gap-3' onSubmit={submit} aria-busy={busy}>
+      <div className='flex flex-col gap-1'>
+        <TitleBlock variant='screen' title={title} showLogo={showLogo} logoSize='2rem' />
+        {origin != null && <Text size='sm' className='[overflow-wrap:anywhere]' dim>Requested by {origin}</Text>}
+      </div>
+
+      {children != null && (
+        <div className='min-h-0 overflow-auto' role='region' aria-label='Request details' tabIndex={0}>
+          <fieldset disabled={busy} className='min-w-0'>
+            <div className='flex flex-col gap-3'>{children}</div>
+          </fieldset>
+        </div>
+      )}
+
+      {status != null && <Text size='sm' role='status'>{status}</Text>}
+      {(error ?? notice) != null && (
+        <div className='max-h-20 shrink-0 overflow-auto'>
+          <Banner variant='error' message={error ?? notice ?? ''} />
+        </div>
+      )}
+
+      <div className='mt-auto flex shrink-0 flex-col gap-3'>
+        {approve != null && needsPassword && !approvalDisabled && (
+          <fieldset disabled={busy} className='min-w-0 shrink-0'>
+            <PasswordField value={password} onChange={setPassword} />
+          </fieldset>
+        )}
+        <div className='flex flex-wrap gap-2.5'>
+          <Button
+            type='button' size='xl' colorScheme='lightBlue' className='flex-1' disabled={busy} onClick={() => {
+              if (reject == null) window.close()
+              else void run('reject', reject)
+            }}
+          >
+            {reject == null ? 'Close' : action === 'reject' ? 'Rejecting…' : 'Reject'}
+          </Button>
+          {refresh != null && (
+            <Button type='button' size='xl' colorScheme='lightBlue' className='flex-1' disabled={busy} onClick={() => { void run('refresh', refresh) }}>
+              {action === 'refresh' ? 'Refreshing…' : 'Refresh'}
+            </Button>
+          )}
+          {approve != null && (
+            <Button type='submit' size='xl' colorScheme='brand' className='flex-1' disabled={busy || !canApprove}>
+              {action === 'approve' ? approvingLabel : approveLabel}
+            </Button>
+          )}
+        </div>
+      </div>
+    </form>
+  )
+}

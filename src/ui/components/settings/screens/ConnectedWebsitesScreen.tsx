@@ -120,12 +120,12 @@ function ConnectedWebsites (): React.JSX.Element {
   }
 
   return (
-    <div className='flex flex-col gap-4 h-full'>
+    <div className='flex flex-col gap-4 min-h-full'>
       <Text size='xs' weight='medium' dim>
         Manage the identities and L1 addresses you share with each website.
       </Text>
 
-      <div className='flex flex-col gap-2.5 h-full grow'>
+      <div className='flex flex-col gap-2.5'>
         {connectedWebsites.loading && <Text size='sm' dim>Loading websites...</Text>}
         {connectedWebsites.data != null && websites.length === 0 && <EmptyListMessage />}
         {websites.length > 0 && addresses.loading && <Text size='xs' dim>Loading L1 addresses...</Text>}
@@ -154,7 +154,7 @@ function ConnectedWebsites (): React.JSX.Element {
       </div>
 
       {websites.length > 0 &&
-        <div className='mt-auto pt-2'>
+        <div className='mt-auto shrink-0 pt-2'>
           <Button
             colorScheme='lightBlue'
             size='xl'
