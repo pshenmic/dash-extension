@@ -1,10 +1,11 @@
 # Integrating Dash Extension into your dApp
 
-Dash Extension holds the user's keys. Your website builds a transaction, the extension shows it to the user, and after the user approves it the extension signs it, broadcasts it and waits for the network to confirm it. Your code never sees a private key or the password.
+Dash Extension holds the user's keys. After the user connects, your dApp can use Core (L1) addresses and Platform (L2) identities that the user has shared. The extension asks for approval on new signing and payment requests. Your code never sees a private key or the password.
 
 - [How it works](#how-it-works)
 - [Quickstart](#quickstart)
 - [Step by step](#step-by-step)
+- [Dash Core (L1)](#dash-core-l1)
 - [Choosing a network](#choosing-a-network)
 - [Handling errors](#handling-errors)
 - [Page requirements](#page-requirements)
@@ -14,6 +15,8 @@ Dash Extension holds the user's keys. Your website builds a transaction, the ext
 - [Using your own SDK](#using-your-own-sdk)
 
 ## How it works
+
+This sequence shows a Dash Platform state transition. For Core balances, signatures and payments, see [Dash Core (L1)](#dash-core-l1).
 
 ```mermaid
 sequenceDiagram
@@ -26,7 +29,7 @@ sequenceDiagram
     App->>Ext: signer.connect()
     Ext->>User: Website Connection Request
     User-->>Ext: Allow
-    Ext-->>App: identities and currentIdentity
+    Ext-->>App: identities, currentIdentity and addresses
     App->>App: Build the state transition with your own SDK
     App->>Ext: signer.signAndBroadcast(transition.hex())
     Ext->>User: Transaction Approval
@@ -36,11 +39,11 @@ sequenceDiagram
     Ext-->>App: the signed transition and its hash
 ```
 
-One global is involved, and one package you install yourself:
+The extension provides one browser global. Platform integrations also install their own SDK.
 
 | What | Available | What it is |
 |---|---|---|
-| `window.dashPlatformExtension` | Shortly after page load, on every `http(s)` page | The signer: `connect()` and `signAndBroadcast()` |
+| `window.dashPlatformExtension` | Shortly after load on [supported pages](#page-requirements) | The `signer` for connections, balances and signatures, plus `requestSendPayment()` |
 | `dash-platform-sdk` (npm) | Once you install it | Builds and queries transitions. See [Using your own SDK](#using-your-own-sdk) |
 
 > [!IMPORTANT]
@@ -121,25 +124,30 @@ If it never appears, either the extension isn't installed or the page doesn't me
 ### 2. Connect
 
 ```js
-const { currentIdentity, identities } = await window.dashPlatformExtension.signer.connect()
+const { currentIdentity, identities, addresses } = await window.dashPlatformExtension.signer.connect()
 ```
 
-- **First call for a site:** opens the Website Connection Request popup and waits for the user. It rejects if the user clicks Reject or closes the popup.
+- **First call for a site:** opens the Connection Request popup and waits for the user. It rejects if the user clicks Reject or closes the popup.
 - **Already approved:** resolves straight away with no popup, so it's safe to call on every page load if you want to restore a session. For a site the user hasn't approved yet, that same call opens a popup, so keep the first call behind a button.
 - **Scope of an approval:** it covers one origin on one network in one wallet. If the user switches wallet or network, your site asks again.
 
 The result looks like this:
 
 ```js
-{
-  currentIdentity: 'Aa1ZUSjKsQDNJTV53NYs7PtaxKjCxdegZrqeywFy5y4M', // null if no identity is available
+const connection = {
+  currentIdentity: 'Aa1ZUSjKsQDNJTV53NYs7PtaxKjCxdegZrqeywFy5y4M', // null if no identity is granted
   identities: [
     { identifier: 'Aa1ZUSjKsQDNJTV53NYs7PtaxKjCxdegZrqeywFy5y4M', type: 'regular', proTxHash: null }
-  ]
+  ],
+  addresses: ['yLQmwB9hninHD8Ceh2UAqLFWCzirppNLik']
 }
 ```
 
-`type` is `regular`, `masternode` or `voting`. `identities` holds the identity objects, not plain ID strings. Approving grants the site the identities the wallet holds at that moment.
+`identities` contains the objects the user shared, with type `regular`, `masternode` or `voting`. `currentIdentity` is the wallet's current identity if shared, or the first shared identity. `addresses` contains shared Core receiving addresses. Change addresses are never included.
+
+The first approval requires the user to share at least one identity or Core receiving address. The user can change either grant in Connected Websites. Call `connect()` again when you need the current grants. An approved connection can return `{ currentIdentity: null, identities: [], addresses: [] }` if the user clears both grants. Disconnecting the site removes the approval and the next connection opens the approval popup again.
+
+Address grants control which receiving addresses `connect()` exposes. Clearing those grants leaves the origin approved. Balance reads still cover the whole Core account, and signing and payment requests still have their own confirmation and wallet checks.
 
 ### 3. Build a state transition
 
@@ -173,11 +181,87 @@ The result describes the transition that actually went out:
 
 The site may only submit transitions owned by an identity it was granted. Sites can't submit identity creation transitions.
 
+## Dash Core (L1)
+
+Call `signer.connect()` before using these methods. Core balance reads, signatures and payments require a seed phrase wallet with an initialized Core xpub. Start actions that open an approval popup from a user click. For a Core-only integration, these calls work without installing `dash-platform-sdk`.
+
+**Amounts use duffs.** One DASH is 100,000,000 duffs. The extension exchanges amounts as integer strings. Use `BigInt` locally for arithmetic and convert back with `.toString()` before sending an amount. Keep `Number` out of amount calculations to preserve precision.
+
+### Read the wallet balance
+
+```js
+const { signer } = window.dashPlatformExtension
+const { balance, network } = await signer.getBalance()
+const balanceDuffs = BigInt(balance)
+```
+
+The result contains the wallet's whole Core account balance in duffs and the active network. Reading it requires an approved connection and an initialized Core account public key (xpub). It opens no separate approval popup.
+
+### Sign a message
+
+Connect in a separate user action first. On a Sign click, this example uses one of the shared Core addresses from that connection and a fresh challenge from your server. Include your site and the purpose in the message. The message must be non-empty and at most 4096 characters long, measured by JavaScript's `length`. The signing method checks that the address belongs to the wallet and prompts for approval of a new request.
+
+```js
+async function signChallenge (challenge, address) {
+  const { signer } = window.dashPlatformExtension
+
+  if (address == null) {
+    throw new Error('Share a Core receiving address with this site first')
+  }
+
+  const message = `Sign in to ${window.location.origin}\nChallenge: ${challenge}`
+  const result = await signer.signMessage(message, address)
+  return { message, ...result }
+}
+```
+
+The result includes the signing address and a base64 signature in Dash Core's signed-message format. For sign-in, reconstruct the expected message from the challenge issued for the current session. Verify the signature against that exact message and address with Dash Core's `verifymessage` or a compatible library, and accept the challenge only once.
+
+### Sign a Core transaction
+
+```js
+async function signCorePayment (unsignedHex) {
+  return await window.dashPlatformExtension.signer.signCoreTransaction(unsignedHex)
+}
+```
+
+Build the unsigned transaction on the active network. Every input must reference an unspent output owned by the connected wallet. Include the recipient output and any change output when building the transaction. The extension checks the inputs and shows the decoded outputs and fee before signing.
+
+The method returns `{ signedHex, txid }`. Your dApp is responsible for broadcasting `signedHex` if it wants the transaction sent.
+
+Repeating an identical message or unsigned Core transaction can reuse a stored signing result, including a rejection or error. To start a new message signing request after a failure, issue a fresh challenge. To start a new Core signing request after a rejection or a stored error, build a new unsigned transaction.
+
+### Request a payment
+
+```js
+async function payRecipient (recipientAddress) {
+  const payment = await window.dashPlatformExtension.requestSendPayment({
+    address: recipientAddress,
+    amountDuffs: '11111' // 0.00011111 DASH
+  })
+
+  if (payment.delivery === 'sent') {
+    const coreTransaction = payment.transactions.find(transaction => transaction.type === 'core')
+    console.log('Core transaction ID:', coreTransaction?.txid)
+  }
+
+  return payment
+}
+```
+
+Use a Core recipient address on the wallet's active network. The supported route pays the recipient from the Core balance. Pass a positive integer string without leading zeros, greater than 546 duffs and at most 2,100,000,000,000,000 duffs. The recipient receives `amountDuffs` and the sender pays the fee on top.
+
+The extension selects the inputs, calculates the fee and change, and broadcasts after approval. The current Core route returns `delivery: 'sent'` once the transaction is broadcast or already known to the network. Use the `txid` of the `type: 'core'` entry in `transactions` to track confirmations. The shared result type reserves `delivery: 'queued'` for routes that pay the recipient later.
+
+Each call creates a separate payment request. If communication with the extension fails after the confirmation window opens, check the payment's outcome before asking the user to pay again. The user may have approved it between status checks. The helper handles status polling and cancellation of unconfirmed requests.
+
 ## Choosing a network
 
 You construct the SDK, so you choose the network: `new DashPlatformSDK({ network: 'testnet' })`.
 
-`connect()` doesn't tell you the wallet's network. If your dApp supports both networks, you can read it from the same underlying call that `connect()` uses:
+`connect()` doesn't include the network. For a Core integration, read `network` from `signer.getBalance()` after connecting.
+
+If your Platform dApp supports both networks, you can read the network from the same underlying call that `connect()` uses:
 
 ```js
 const { signer } = window.dashPlatformExtension
@@ -212,6 +296,7 @@ try {
 | `State transition owner <id> is not granted to this application` | The transition's owner isn't one of the granted identities (string) | Use an identity returned by `connect()` |
 | `Failed to receive state transition signing approval due timeout` | 3 minutes passed with no decision, or the popup was blocked or closed | Let the user try again |
 | `Timed out waiting for response of <method>` | The extension didn't answer (string) | Ask the user to reload the page |
+| `Core xpub is not initialized...` | The wallet lacks its Core account public key | On an older seed phrase wallet, ask the user to lock and unlock the extension with their password. A keystore wallet cannot derive a Core xpub |
 
 > [!NOTE]
 > Closing the Transaction Approval popup doesn't reject the promise. It stays pending until the 3-minute timeout, so don't lock your UI on it.
@@ -291,6 +376,7 @@ interface IdentityInfo {
 interface WalletInfo {
   identities: IdentityInfo[]
   currentIdentity: string | null
+  addresses: string[]
 }
 
 interface SignedStateTransitionData {
@@ -301,11 +387,31 @@ interface SignedStateTransitionData {
 interface ExtensionSigner {
   connect: () => Promise<WalletInfo>
   signAndBroadcast: (stateTransition: string) => Promise<SignedStateTransitionData>
+  getBalance: () => Promise<{ balance: string, network: string }>
+  signMessage: (message: string, address: string) => Promise<{ signature: string, address: string }>
+  signCoreTransaction: (hex: string) => Promise<{ signedHex: string, txid: string }>
 }
+
+type PaymentTransaction =
+  | { type: 'core', txid: string }
+  | { type: 'platform', stateTransitionHash: string }
+
+interface SendPaymentResult {
+  id: string
+  address: string
+  amountDuffs: string
+  delivery: 'sent' | 'queued'
+  transactions: PaymentTransaction[]
+}
+
+export {}
 
 declare global {
   interface Window {
-    dashPlatformExtension?: { signer: ExtensionSigner }
+    dashPlatformExtension?: {
+      signer: ExtensionSigner
+      requestSendPayment: (params: { address: string, amountDuffs: string }) => Promise<SendPaymentResult>
+    }
   }
 }
 ```
@@ -321,6 +427,14 @@ declare global {
    - Sign and approve, then look the hash up on [Platform Explorer](https://testnet.platform-explorer.com).
    - Sign and cancel. Your UI should recover.
    - Open the page without the extension installed. Your UI should offer an install link.
+
+### Test a Core integration
+
+1. Load a build with the L1 APIs and approval screens. Switch to **Testnet**, use a seed phrase wallet with a funded Core balance, and open the dApp on `http://localhost`.
+2. Connect and approve. Clear both grants in Connected Websites, then call `connect()` again. Expect empty lists and no popup.
+3. Disconnect the site. The next connection should prompt for approval. Approve it with at least one Core receiving address shared.
+4. Read the balance and verify the network. Sign a message with a shared Core address and verify the signature. Approve an unsigned transaction built with a wallet UTXO and check the returned `signedHex` and `txid`.
+5. Reject a payment request. Then send a small Testnet payment to a Core address you control and look up the returned transaction ID in a Testnet Core explorer.
 
 ## Using your own SDK
 
