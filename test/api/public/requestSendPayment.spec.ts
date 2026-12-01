@@ -103,7 +103,11 @@ describe('a website asks to be paid', () => {
 
     // Handlers only: the page listener would answer the private client's
     // messages too, because the test bus is shared.
-    publicAPI = new PublicAPI(storage, async () => { throw new Error('No transition is decoded in this test') })
+    publicAPI = new PublicAPI(
+      storage,
+      async () => { throw new Error('No transition is decoded in this test') },
+      async () => { throw new Error('No wallet balance is read in this test') }
+    )
 
     await call(MessagingMethods.CONNECT_APP, { url: origin })
     await privateAPIClient.approveAppConnect(hash.sha256().update(origin).digest('hex').substring(0, 6))

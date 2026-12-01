@@ -60,8 +60,7 @@ export class PublicAPI {
     this.handlers = {
       [MessagingMethods.CONNECT_APP]: new ConnectAppHandler(appConnectRepository, identitiesRepository, this.walletRepository, storageAdapter),
       [MessagingMethods.REQUEST_STATE_TRANSITION_APPROVAL]: new RequestStateTransitionApprovalHandler(this.stateTransitionsRepository, inspectStateTransition),
-      [MessagingMethods.GET_WALLET_BALANCE]: new GetWalletBalanceHandler(readWalletBalance, storageAdapter)
-      [MessagingMethods.REQUEST_STATE_TRANSITION_APPROVAL]: new RequestStateTransitionApprovalHandler(this.stateTransitionsRepository, inspectStateTransition),
+      [MessagingMethods.GET_WALLET_BALANCE]: new GetWalletBalanceHandler(readWalletBalance, storageAdapter),
       [MessagingMethods.REQUEST_SEND_PAYMENT]: new RequestSendPaymentHandler(this.paymentRequestsRepository, this.walletRepository),
       [MessagingMethods.GET_PAYMENT_STATUS]: new GetPaymentStatusHandler(this.paymentRequestsRepository, this.walletRepository),
       [MessagingMethods.CANCEL_PAYMENT_REQUEST]: new CancelPaymentRequestHandler(this.paymentRequestsRepository)
