@@ -54,6 +54,25 @@ export interface StateTransitionsStoreSchema {
   [hash: string]: StateTransitionStoreSchema
 }
 
+export interface MessageSignaturesStoreSchema {
+  [id: string]: MessageSignatureStoreSchema
+}
+
+// A signature a website asked the user for. Keyed by the hash of what would be
+// signed, so a page polling for its answer finds the record it already made.
+export interface MessageSignatureStoreSchema {
+  id: string
+  origin: string
+  message: string
+  // Core address of the wallet whose key signs.
+  address: string
+  status: string
+  signature: string | null
+  error: string | null
+  createdAt: number
+  resolvedAt: number | null
+}
+
 export interface StateTransitionStoreSchema {
   unsignedHash: string
   signedHash: string | null

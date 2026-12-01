@@ -43,6 +43,10 @@ import { SendShieldedTransferResponse } from './messages/response/SendShieldedTr
 import { UnshieldToPlatformAddressPayload } from './messages/payloads/UnshieldToPlatformAddressPayload'
 import { UnshieldToPlatformAddressResponse } from './messages/response/UnshieldToPlatformAddressResponse'
 import { WithdrawShieldedToCorePayload } from './messages/payloads/WithdrawShieldedToCorePayload'
+import { GetMessageSignaturePayload } from './messages/payloads/GetMessageSignaturePayload'
+import { ApproveMessageSignaturePayload } from './messages/payloads/ApproveMessageSignaturePayload'
+import { RejectMessageSignaturePayload } from './messages/payloads/RejectMessageSignaturePayload'
+import { MessageSignature } from './MessageSignature'
 import { GetPaymentRequestPayload } from './messages/payloads/GetPaymentRequestPayload'
 import { GetPaymentRequestResponse } from './messages/response/GetPaymentRequestResponse'
 import { EstimatePaymentRequestPayload } from './messages/payloads/EstimatePaymentRequestPayload'
@@ -776,6 +780,26 @@ export class PrivateAPIClient {
     const payload: WithdrawShieldedToCorePayload = { toCoreAddress, amountCredits, password, account, memo }
 
     return await this._rpcCall(MessagingMethods.WITHDRAW_SHIELDED_TO_CORE, payload, SHIELDED_PROVE_TIMEOUT)
+  }
+
+  // The approval screen for a signature a website asked for: read it, then
+  // sign it with the address's key or turn it down.
+  async getMessageSignature (id: string): Promise<MessageSignature> {
+    const payload: GetMessageSignaturePayload = { id }
+
+    return await this._rpcCall(MessagingMethods.GET_MESSAGE_SIGNATURE, payload)
+  }
+
+  async approveMessageSignature (id: string, password: string): Promise<MessageSignature> {
+    const payload: ApproveMessageSignaturePayload = { id, password }
+
+    return await this._rpcCall(MessagingMethods.APPROVE_MESSAGE_SIGNATURE, payload)
+  }
+
+  async rejectMessageSignature (id: string): Promise<MessageSignature> {
+    const payload: RejectMessageSignaturePayload = { id }
+
+    return await this._rpcCall(MessagingMethods.REJECT_MESSAGE_SIGNATURE, payload)
   }
 
   // A website's payment request, for the screen where the user confirms it.
