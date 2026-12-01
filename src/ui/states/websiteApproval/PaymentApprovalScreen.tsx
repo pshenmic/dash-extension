@@ -3,8 +3,10 @@ import { Identifier } from 'dash-ui-kit/react'
 import { PaymentRequestStatus } from '../../../types/enums/PaymentRequestStatus'
 import type { GetPaymentRequestResponse } from '../../../types/messages/response/GetPaymentRequestResponse'
 import type { PrivateAPIClient } from '../../../types'
+import { getCoreTransactionExplorerUrl } from '../../../utils'
 import { SummaryRow } from '../../components/cards'
 import ScreenLoader from '../../components/layout/screens/ScreenLoader'
+import { TransactionHashBlock } from '../../components/transactions'
 import { useExtensionAPI } from '../../hooks'
 import { ApprovalPanel, type ApprovalStatus } from './ApprovalPanel'
 import { formatDuffs } from './formatDuffs'
@@ -26,6 +28,7 @@ export default function PaymentApprovalScreen ({ id }: ApprovalScreenProps): Rea
   const { request, sources, contextChanged } = data
   const { address, amountDuffs, feeDuffs, origin, status, transactions } = request
   const processing = status === PaymentRequestStatus.processing
+  const completed = status === PaymentRequestStatus.completed
   const signed = processing && transactions.length > 0
   const pending = status === PaymentRequestStatus.pending
   const reject = async (): Promise<void> => {
@@ -75,6 +78,9 @@ export default function PaymentApprovalScreen ({ id }: ApprovalScreenProps): Rea
   const resume = signed && !contextChanged && resumeSource != null && feeDuffs != null
     ? async () => { await approve(resumeSource, feeDuffs) }
     : undefined
+  const paymentResult = completed ? request.result : null
+  const sent = paymentResult?.delivery === 'sent'
+  const resultTransactions = paymentResult?.transactions ?? []
   const statuses: Record<PaymentRequestStatus, ApprovalStatus | undefined> = {
     pending: undefined,
     processing: {
@@ -82,12 +88,32 @@ export default function PaymentApprovalScreen ({ id }: ApprovalScreenProps): Rea
       color: 'blue'
     },
     completed: {
-      label: request.result?.delivery === 'queued' ? 'Payment queued' : 'Payment sent',
-      color: 'turquoise'
+      label: paymentResult?.delivery === 'queued' ? 'Payment queued' : 'Payment sent',
+      color: 'turquoise',
+      visuallyHidden: sent
     },
     rejected: { label: 'Payment rejected', color: 'light-gray' },
     failed: { label: 'Payment failed', color: 'red' }
   }
+
+  const transactionLinks = resultTransactions.length > 0
+    ? resultTransactions.map(transaction => {
+      const isCore = transaction.type === 'core'
+      const hash = isCore ? transaction.txid : transaction.stateTransitionHash
+
+      return (
+        <TransactionHashBlock
+          key={`${transaction.type}:${hash}`}
+          hash={hash}
+          network={request.network}
+          label={isCore ? 'Transaction ID' : 'State transition hash'}
+          explorerUrl={isCore ? getCoreTransactionExplorerUrl(hash, request.network) : undefined}
+          variant='compact'
+          compactSpacing
+        />
+      )
+    })
+    : undefined
 
   return (
     <ApprovalPanel
@@ -96,6 +122,7 @@ export default function PaymentApprovalScreen ({ id }: ApprovalScreenProps): Rea
       origin={origin}
       notice={notice ?? (pending && sources.length === 0 ? 'No payment source is available for this recipient.' : null)}
       status={statuses[status]}
+      centeredContent={sent ? transactionLinks : undefined}
       approve={resume}
       approveLabel='Resume payment'
       approvingLabel='Sending…'
@@ -105,6 +132,7 @@ export default function PaymentApprovalScreen ({ id }: ApprovalScreenProps): Rea
     >
       {review}
       {feeDuffs != null && <SummaryRow compact label='Network fee' value={formatDuffs(feeDuffs)} />}
+      {!sent && transactionLinks}
     </ApprovalPanel>
   )
 }

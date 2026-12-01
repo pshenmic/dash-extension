@@ -14,6 +14,7 @@ const statusTextClasses = {
 export interface ApprovalStatus {
   label: string
   color: keyof typeof statusTextClasses
+  visuallyHidden?: boolean
 }
 
 interface ApprovalPanelProps {
@@ -23,6 +24,7 @@ interface ApprovalPanelProps {
   notice?: string | null
   status?: ApprovalStatus
   children?: React.ReactNode
+  centeredContent?: React.ReactNode
   approve?: (password: string) => Promise<void>
   approveLabel?: string
   approvingLabel?: string
@@ -33,7 +35,7 @@ interface ApprovalPanelProps {
 }
 
 export function ApprovalPanel ({
-  title, showLogo, origin, notice, status, children, approve, approveLabel = 'Approve',
+  title, showLogo, origin, notice, status, children, centeredContent, approve, approveLabel = 'Approve',
   approvingLabel = 'Approving…', approvalDisabled = false, needsPassword = true, reject, refresh
 }: ApprovalPanelProps): React.JSX.Element {
   const [password, setPassword] = useState('')
@@ -79,13 +81,20 @@ export function ApprovalPanel ({
         </fieldset>
       )}
 
-      {status != null && (
-        <Badge color={status.color} variant='flat' size='xs' shape='pill' className='max-w-full self-start whitespace-normal !px-3 !py-1.5' role='status'>
-          <span className={statusTextClasses[status.color]}>{status.label}</span>
-        </Badge>
-      )}
+      <div role='status' className={status == null || status.visuallyHidden === true ? 'sr-only' : 'max-w-full self-start'}>
+        {status != null && (status.visuallyHidden === true
+          ? status.label
+          : (
+            <Badge color={status.color} variant='flat' size='xs' shape='pill' className='max-w-full whitespace-normal !px-3 !py-1.5'>
+              <span className={statusTextClasses[status.color]}>{status.label}</span>
+            </Badge>
+            ))}
+      </div>
       {(error ?? notice) != null && (
         <Banner variant='error' message={error ?? notice ?? ''} />
+      )}
+      {centeredContent != null && (
+        <div className='flex min-w-0 grow flex-col justify-center gap-2'>{centeredContent}</div>
       )}
 
       <div className='mt-auto flex shrink-0 flex-col gap-3'>
