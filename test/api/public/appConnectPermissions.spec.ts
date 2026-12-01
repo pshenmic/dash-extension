@@ -25,8 +25,6 @@ describe('what a connected website may see', () => {
   const origin = 'https://app.example.com'
   const identityA = 'HT3pUBM1Uv2mKgdPEN1gxa7A4PdsvNY89aJbdSKQb5wR'
   const identityB = '2HPEBQW4JgatyogjFc5KdYzAXaPAyTEG4ShYYKS7w643'
-  const coreAddress = 'yTbTaGZGMhyLkHNnLKhNLpBnCHnDwXqdQS'
-  const otherCoreAddress = 'yfZAr4GgoHfNvBNrGDRbDPjzCVQnGBzHRE'
   const addressA = 'yTbTaGZGMhyLkHNnLKhNLpBnCHnDwXqdQS'
   const addressB = 'yfZAr4GgoHfNvBNrGDRbDPjzCVQnGBzHRE'
 
@@ -187,7 +185,7 @@ describe('what a connected website may see', () => {
   describe('signing a message', () => {
     const message = 'Sign in to app.example.com, nonce 4f2a'
 
-    const ask = async (payload: object = { message, address: coreAddress }): Promise<any> =>
+    const ask = async (payload: object = { message, address: addressA }): Promise<any> =>
       await call(MessagingMethods.REQUEST_MESSAGE_SIGNATURE, payload)
 
     it('is refused before the user approves the connection', async () => {
@@ -202,7 +200,7 @@ describe('what a connected website may see', () => {
       expect(request.status).toBe('pending')
       expect(request.message).toBe(message)
       expect(request.origin).toBe(origin)
-      expect(request.address).toBe(coreAddress)
+      expect(request.address).toBe(addressA)
       expect(request.signature).toBeNull()
       expect(redirectUrl).toContain(request.id)
     })
@@ -220,7 +218,7 @@ describe('what a connected website may see', () => {
       await privateAPIClient.approveAppConnect(connectId, [identityA])
 
       const first = await ask()
-      const second = await ask({ message, address: otherCoreAddress })
+      const second = await ask({ message, address: addressB })
 
       expect(second.request.id).not.toBe(first.request.id)
     })
