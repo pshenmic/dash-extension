@@ -1,5 +1,6 @@
 import React, { useId, useState } from 'react'
 import { Avatar, Checkbox, ChevronIcon, Identifier, Text } from 'dash-ui-kit/react'
+import { WebsitePermissionButton } from './WebsitePermissionButton'
 
 interface WebsitePermissionSelectorProps {
   type: 'identities' | 'addresses'
@@ -37,13 +38,11 @@ export function WebsitePermissionSelector ({ type, options, selected, onChange, 
 
   return (
     <div className='flex flex-col items-start gap-2 min-w-0'>
-      <button
-        type='button'
+      <WebsitePermissionButton
         onClick={() => setOpen(!open)}
         disabled={disabled}
         aria-expanded={open}
         aria-controls={open ? checklistId : undefined}
-        className='flex items-center gap-1.5 max-w-full px-2 py-1 rounded-full bg-white hover:bg-dash-brand/5 focus-visible:outline-2 focus-visible:outline-dash-brand cursor-pointer disabled:cursor-default disabled:opacity-60'
       >
         {type === 'identities' && chosen.length > 0 && (
           <span aria-hidden='true' className='flex -space-x-1.5 shrink-0'>
@@ -54,7 +53,7 @@ export function WebsitePermissionSelector ({ type, options, selected, onChange, 
         )}
         <Text size='sm' weight='medium' className='truncate !text-dash-brand'>{summary}</Text>
         <ChevronIcon className={`size-2.5 shrink-0 text-dash-brand transition-transform ${open ? 'rotate-180' : ''}`} />
-      </button>
+      </WebsitePermissionButton>
 
       {open && (
         <fieldset id={checklistId} aria-label={`Choose ${label}`} disabled={disabled} className='w-full min-w-0 p-1 max-h-[9.5rem] overflow-y-auto rounded-xl bg-white disabled:opacity-60'>

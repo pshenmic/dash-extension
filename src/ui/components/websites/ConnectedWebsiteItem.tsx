@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { Button, Text, WebIcon } from 'dash-ui-kit/react'
+import { WebsitePermissionButton } from './WebsitePermissionButton'
 import { WebsitePermissionSelector } from './WebsitePermissionSelector'
 import { getFaviconUrl } from '../../../utils'
 import type { AppConnect } from '../../../types'
@@ -71,9 +72,9 @@ export const ConnectedWebsiteItem: React.FC<ConnectedWebsiteItemProps> = ({
         {hasUnavailableAddresses && (
           <div className='flex flex-wrap items-center gap-2'>
             <Text size='xs' dim>{grantedAddresses.length} L1 address{grantedAddresses.length === 1 ? '' : 'es'} shared</Text>
-            <Button size='sm' colorScheme='lightBlue' disabled={disabled} onClick={() => onPermissionChange(website.id, 'addresses', [])}>
-              Revoke L1 access
-            </Button>
+            <WebsitePermissionButton variant='action' disabled={disabled} onClick={() => onPermissionChange(website.id, 'addresses', [])}>
+              <Text size='sm' weight='medium' className='!text-brand-dark'>Revoke L1 access</Text>
+            </WebsitePermissionButton>
           </div>
         )}
         {walletAddresses?.length === 0 && !hasUnavailableAddresses && <Text size='xs' dim>This wallet has no L1 addresses available</Text>}

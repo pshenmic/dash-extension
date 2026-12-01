@@ -6,7 +6,6 @@ import { useWebsiteCoreAddresses } from '../../hooks/useWebsiteCoreAddresses'
 import { withAccessControl } from '../../components/auth/withAccessControl'
 import ScreenLoader from '../../components/layout/screens/ScreenLoader'
 import { Banner } from '../../components/cards'
-import { TitleBlock } from '../../components/layout/TitleBlock'
 import { AppConnect } from '../../../types/AppConnect'
 import { AppConnectStatus } from '../../../types/enums/AppConnectStatus'
 import { AppConnectHero } from './AppConnectHero'
@@ -38,8 +37,8 @@ function AppConnectRequest ({ id }: { id: string | undefined }): React.JSX.Eleme
   const appConnect = request.data
   if (appConnect == null) {
     return (
-      <div className='screen-content gap-6'>
-        <TitleBlock variant='screen' title='Connection Request' />
+      <div className='app-connect-screen screen-content gap-6'>
+        <AppConnectHero title='Connection Request' />
         <Banner variant='error' message={request.error ?? 'Connection request not found'} />
         <Button colorScheme='lightBlue' size='xl' className='w-full mt-auto' onClick={() => window.close()}>
           Close
@@ -50,7 +49,7 @@ function AppConnectRequest ({ id }: { id: string | undefined }): React.JSX.Eleme
 
   if (appConnect.status !== AppConnectStatus.pending) {
     return (
-      <div className='screen-content gap-6'>
+      <div className='app-connect-screen screen-content gap-6'>
         <AppConnectHero
           url={appConnect.url}
           title='Request already processed'
@@ -103,7 +102,7 @@ function AppConnectForm ({ appConnect }: { appConnect: AppConnect }): React.JSX.
   }
 
   return (
-    <div className='app-connect-form screen-content gap-3'>
+    <div className='app-connect-screen screen-content gap-3'>
       <AppConnectHero
         url={appConnect.url}
         title='Connection Request'

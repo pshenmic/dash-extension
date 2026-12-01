@@ -6,6 +6,7 @@ import { useWebsiteCoreAddresses } from '../../../hooks/useWebsiteCoreAddresses'
 import { ConfirmDialog } from '../../controls'
 import { Banner } from '../../cards'
 import { ConnectedWebsiteItem } from '../../websites/ConnectedWebsiteItem'
+import { WebsiteAddressLoadError } from '../../websites/WebsiteAddressLoadError'
 import type { SettingsScreenProps } from '../types'
 import type { AppConnect } from '../../../../types'
 import { AppConnectStatus } from '../../../../types/enums/AppConnectStatus'
@@ -129,13 +130,10 @@ function ConnectedWebsites (): React.JSX.Element {
         {connectedWebsites.data != null && websites.length === 0 && <EmptyListMessage />}
         {websites.length > 0 && addresses.loading && <Text size='xs' dim>Loading L1 addresses...</Text>}
         {websites.length > 0 && addresses.error != null && (
-          <div className='flex flex-wrap items-center gap-2'>
-            <Text size='xs' dim>Could not load L1 addresses</Text>
-            <Button size='sm' colorScheme='lightBlue' disabled={busy} onClick={reloadAddresses}>Retry</Button>
-          </div>
+          <WebsiteAddressLoadError onRetry={reloadAddresses} disabled={busy} />
         )}
         {(errorMessage != null || connectedWebsites.error != null) && (
-          <Banner variant='error' message={errorMessage ?? connectedWebsites.error ?? ''} className='break-all' />
+          <Banner variant='error' message={errorMessage ?? connectedWebsites.error ?? ''} />
         )}
         {websites.map(website => (
           <ConnectedWebsiteItem

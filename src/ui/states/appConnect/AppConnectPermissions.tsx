@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
-import { Button, Text } from 'dash-ui-kit/react'
+import { Text } from 'dash-ui-kit/react'
 import { InlineSpinner } from '../../components/common'
+import { WebsiteAddressLoadError } from '../../components/websites/WebsiteAddressLoadError'
 import { WebsitePermissionSelector } from '../../components/websites/WebsitePermissionSelector'
 import type { AsyncState } from '../../hooks'
 
@@ -77,10 +78,7 @@ export function AppConnectPermissions ({ identities, identitiesLoaded, selectedI
           : <Text size='xs' dim>This wallet has no L1 addresses available</Text>)}
         {(loadingAddresses || selectedAddresses.length > 0) && <Text size='xs' dim>Addresses from this wallet for receiving DASH.</Text>}
         {addresses.error != null && (
-          <>
-            <Text size='xs' dim>Could not load L1 addresses</Text>
-            <Button size='sm' colorScheme='lightBlue' className='self-start' disabled={disabled} onClick={reloadAddresses}>Retry</Button>
-          </>
+          <WebsiteAddressLoadError onRetry={reloadAddresses} disabled={disabled} />
         )}
       </div>
     </div>

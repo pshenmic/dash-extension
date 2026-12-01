@@ -4,7 +4,7 @@ import { getFaviconUrl } from '../../../utils'
 import { useStaticAsset } from '../../hooks'
 
 interface AppConnectHeroProps {
-  url: string
+  url?: string
   title: string
   description?: React.ReactNode
 }
@@ -21,7 +21,7 @@ const parseUrl = (url: string): { host: string, secure: boolean } => {
 // 3D chain, title and a host chip with the site favicon at the top of the connect screen.
 export function AppConnectHero ({ url, title, description }: AppConnectHeroProps): React.JSX.Element {
   const [faviconFailed, setFaviconFailed] = useState(false)
-  const { host, secure } = parseUrl(url)
+  const site = url == null ? null : { ...parseUrl(url), url }
   const chainImage = useStaticAsset('asset-chain.png')
 
   return (
@@ -34,13 +34,15 @@ export function AppConnectHero ({ url, title, description }: AppConnectHeroProps
         <Text className='text-dash-primary-dark-blue !text-[1.75rem] !font-medium !leading-[1.2] tracking-[-0.03em]'>
           {title}
         </Text>
-        <div className='inline-flex items-center gap-1.5 max-w-full px-3 py-1.5 rounded-full bg-dash-primary-dark-blue/5'>
-          {!faviconFailed && (
-            <img src={getFaviconUrl(url, 32)} alt='' className='size-4 shrink-0 rounded-sm' onError={() => setFaviconFailed(true)} />
-          )}
-          <Text size='sm' weight='medium' className='truncate'>{host}</Text>
-          {secure && <LockIcon size={12} className='shrink-0 text-dash-brand' />}
-        </div>
+        {site != null && (
+          <div className='inline-flex items-center gap-1.5 max-w-full px-3 py-1.5 rounded-full bg-dash-primary-dark-blue/5'>
+            {!faviconFailed && (
+              <img src={getFaviconUrl(site.url, 32)} alt='' className='size-4 shrink-0 rounded-sm' onError={() => setFaviconFailed(true)} />
+            )}
+            <Text size='sm' weight='medium' className='truncate'>{site.host}</Text>
+            {site.secure && <LockIcon size={12} className='shrink-0 text-dash-brand' />}
+          </div>
+        )}
       </div>
 
       {description != null && (
