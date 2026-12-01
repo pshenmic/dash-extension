@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Button, Text } from 'dash-ui-kit/react'
 import { InlineSpinner } from '../../components/common'
 import { WebsitePermissionSelector } from '../../components/websites/WebsitePermissionSelector'
-import type { AsyncState } from '../../hooks/useAsyncState'
+import type { AsyncState } from '../../hooks'
 
 interface AppConnectPermissionsProps {
   identities: string[]

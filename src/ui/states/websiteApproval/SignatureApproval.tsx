@@ -1,6 +1,6 @@
 import React from 'react'
-import { useExtensionAPI } from '../../hooks/useExtensionAPI'
-import { ApprovalPanel } from './ApprovalPanel'
+import { useExtensionAPI } from '../../hooks'
+import { ApprovalPanel, type ApprovalStatus } from './ApprovalPanel'
 
 interface SignatureRequest {
   origin: string
@@ -18,11 +18,11 @@ interface SignatureApprovalProps {
   refresh: () => Promise<void>
 }
 
-const statusText = {
+const statuses: Record<SignatureRequest['status'], ApprovalStatus | undefined> = {
   pending: undefined,
-  approved: 'Signature sent to the requesting site.',
-  rejected: 'Request rejected.',
-  error: 'Signing failed.'
+  approved: { label: 'Signature sent to the requesting site', color: 'turquoise' },
+  rejected: { label: 'Request rejected', color: 'light-gray' },
+  error: { label: 'Signing failed', color: 'red' }
 }
 
 export function SignatureApproval ({ title, showLogo, request, children, approve, reject, refresh }: SignatureApprovalProps): React.JSX.Element {
@@ -35,7 +35,7 @@ export function SignatureApproval ({ title, showLogo, request, children, approve
       showLogo={showLogo}
       origin={request.origin}
       notice={request.error}
-      status={statusText[request.status]}
+      status={statuses[request.status]}
       approve={pending && approve != null
         ? async password => {
           const { success } = await api.checkPassword(password)

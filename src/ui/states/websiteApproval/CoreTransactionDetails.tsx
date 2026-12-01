@@ -7,7 +7,7 @@ import { formatDuffs } from './formatDuffs'
 export function CoreTransactionDetails ({ summary }: { summary: CoreTransactionSummary }): React.JSX.Element {
   return (
     <>
-      <SummaryRow label='Network fee' value={formatDuffs(summary.feeDuffs)} className='py-2.5' />
+      <SummaryRow compact label='Network fee' value={formatDuffs(summary.feeDuffs)} />
       <section className='flex flex-col gap-1.5'>
         <div className='flex items-center justify-between gap-2'>
           <Text as='h2' size='sm' weight='medium'>Outputs ({summary.recipients.length})</Text>
@@ -35,7 +35,7 @@ export function CoreTransactionDetails ({ summary }: { summary: CoreTransactionS
           ))}
         </ul>
       </details>
-      <Text size='xs' dim>The requesting site receives the signed transaction and decides when to broadcast it.</Text>
+      <Text size='xs' dim>The site can broadcast the signed transaction.</Text>
     </>
   )
 }

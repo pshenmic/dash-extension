@@ -45,6 +45,7 @@ export function PaymentConfirmation ({ title, id, origin, sources, notice, child
   return (
     <ApprovalPanel
       title={title}
+      showLogo
       origin={origin}
       notice={estimate.error ?? notice}
       approve={async password => {
@@ -62,7 +63,7 @@ export function PaymentConfirmation ({ title, id, origin, sources, notice, child
     >
       {children}
       {sources.length === 1
-        ? <SummaryRow label='Pay from' value={sourceLabel[source]} />
+        ? <SummaryRow compact label='Pay from' value={sourceLabel[source]} />
         : (
           <label className='flex items-center justify-between gap-3 text-sm'>
             Pay from
@@ -80,8 +81,8 @@ export function PaymentConfirmation ({ title, id, origin, sources, notice, child
         <Text size='sm' dim role='status'>Estimating network fee…</Text>}
       {quote != null && (
         <div className='flex flex-col gap-1.5'>
-          <SummaryRow label='Network fee' value={formatDuffs(quote.feeDuffs)} />
-          <SummaryRow label='Total' value={formatDuffs(quote.totalDuffs)} />
+          <SummaryRow compact label='Network fee' value={formatDuffs(quote.feeDuffs)} />
+          <SummaryRow compact label='Total' value={formatDuffs(quote.totalDuffs)} />
         </div>
       )}
     </ApprovalPanel>

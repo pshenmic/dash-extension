@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Text } from 'dash-ui-kit/react'
 
-import { useExtensionAPI } from '../../hooks/useExtensionAPI'
+import { useExtensionAPI } from '../../hooks'
 import { isSessionUnlocked } from '../../utils/lockSession'
 import ScreenLoader from '../../components/layout/screens/ScreenLoader'
 

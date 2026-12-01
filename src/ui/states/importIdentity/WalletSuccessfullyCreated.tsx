@@ -1,7 +1,7 @@
 import React from 'react'
 import { Button } from 'dash-ui-kit/react'
 import { useNavigate } from 'react-router-dom'
-import { useStaticAsset } from '../../hooks/useStaticAsset'
+import { useStaticAsset } from '../../hooks'
 import { withAccessControl } from '../../components/auth/withAccessControl'
 import { TitleBlock } from '../../components/layout/TitleBlock'
 

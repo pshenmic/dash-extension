@@ -1,15 +1,27 @@
 import React, { useRef, useState } from 'react'
-import { Button, Text } from 'dash-ui-kit/react'
+import { Badge, Button, Text } from 'dash-ui-kit/react'
 import { Banner } from '../../components/cards'
 import { PasswordField } from '../../components/forms'
 import { TitleBlock } from '../../components/layout/TitleBlock'
+
+const statusTextClasses = {
+  blue: 'text-blue-800',
+  'light-gray': 'text-dash-primary-dark-blue',
+  red: 'text-red-800',
+  turquoise: 'text-emerald-800'
+}
+
+export interface ApprovalStatus {
+  label: string
+  color: keyof typeof statusTextClasses
+}
 
 interface ApprovalPanelProps {
   title: string
   showLogo?: boolean
   origin?: string
   notice?: string | null
-  status?: string
+  status?: ApprovalStatus
   children?: React.ReactNode
   approve?: (password: string) => Promise<void>
   approveLabel?: string
@@ -55,25 +67,25 @@ export function ApprovalPanel ({
   }
 
   return (
-    <form className='screen-content website-approval-form min-h-0 min-w-0 flex-1 gap-3' onSubmit={submit} aria-busy={busy}>
+    <form className='screen-content website-approval-form min-w-0 shrink-0 gap-3' onSubmit={submit} aria-busy={busy}>
       <div className='flex flex-col gap-1'>
         <TitleBlock variant='screen' title={title} showLogo={showLogo} logoSize='2rem' />
         {origin != null && <Text size='sm' className='[overflow-wrap:anywhere]' dim>Requested by {origin}</Text>}
       </div>
 
       {children != null && (
-        <div className='min-h-0 overflow-auto' role='region' aria-label='Request details' tabIndex={0}>
-          <fieldset disabled={busy} className='min-w-0'>
-            <div className='flex flex-col gap-3'>{children}</div>
-          </fieldset>
-        </div>
+        <fieldset disabled={busy} className='min-w-0'>
+          <div className='flex flex-col gap-2'>{children}</div>
+        </fieldset>
       )}
 
-      {status != null && <Text size='sm' role='status'>{status}</Text>}
+      {status != null && (
+        <Badge color={status.color} variant='flat' size='xs' shape='pill' className='max-w-full self-start whitespace-normal !px-3 !py-1.5' role='status'>
+          <span className={statusTextClasses[status.color]}>{status.label}</span>
+        </Badge>
+      )}
       {(error ?? notice) != null && (
-        <div className='max-h-20 shrink-0 overflow-auto'>
-          <Banner variant='error' message={error ?? notice ?? ''} />
-        </div>
+        <Banner variant='error' message={error ?? notice ?? ''} />
       )}
 
       <div className='mt-auto flex shrink-0 flex-col gap-3'>

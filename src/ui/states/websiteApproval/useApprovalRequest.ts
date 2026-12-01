@@ -1,7 +1,6 @@
 import { useCallback, useEffect } from 'react'
-import type { PrivateAPIClient } from '../../../types/PrivateAPIClient'
-import { useAsyncState, type AsyncState } from '../../hooks/useAsyncState'
-import { useExtensionAPI } from '../../hooks/useExtensionAPI'
+import type { PrivateAPIClient } from '../../../types'
+import { useAsyncState, type AsyncState, useExtensionAPI } from '../../hooks'
 
 interface ApprovalRequestState<T> extends AsyncState<T> {
   refresh: () => Promise<void>

@@ -6,7 +6,7 @@ import type { PrivateAPIClient } from '../../../types'
 import { SummaryRow } from '../../components/cards'
 import ScreenLoader from '../../components/layout/screens/ScreenLoader'
 import { useExtensionAPI } from '../../hooks'
-import { ApprovalPanel } from './ApprovalPanel'
+import { ApprovalPanel, type ApprovalStatus } from './ApprovalPanel'
 import { formatDuffs } from './formatDuffs'
 import { PaymentConfirmation } from './PaymentConfirmation'
 import type { ApprovalScreenProps } from './WebsiteApprovalRoute'
@@ -20,7 +20,7 @@ export default function PaymentApprovalScreen ({ id }: ApprovalScreenProps): Rea
   const { data, error, loading, refresh, setData } = useApprovalRequest(id, read)
 
   if (data == null) {
-    return loading ? <ScreenLoader /> : <ApprovalPanel title={title} notice={error} refresh={refresh} />
+    return loading ? <ScreenLoader /> : <ApprovalPanel title={title} showLogo notice={error} refresh={refresh} />
   }
 
   const { request, sources, contextChanged } = data
@@ -35,8 +35,8 @@ export default function PaymentApprovalScreen ({ id }: ApprovalScreenProps): Rea
 
   const review = (
     <div className='flex flex-col gap-1.5'>
-      <SummaryRow label='Recipient' value={<Identifier size='xs' linesAdjustment={false} className='min-w-0 break-all'>{address}</Identifier>} />
-      <SummaryRow label='Amount' value={formatDuffs(amountDuffs)} />
+      <SummaryRow compact label='Recipient' value={<Identifier size='xs' linesAdjustment={false} className='min-w-0 break-all'>{address}</Identifier>} />
+      <SummaryRow compact label='Amount' value={formatDuffs(amountDuffs)} />
     </div>
   )
 
@@ -48,9 +48,11 @@ export default function PaymentApprovalScreen ({ id }: ApprovalScreenProps): Rea
     setData({ ...data, request: result.request })
   }
 
+  const rejection = status === PaymentRequestStatus.rejected
+  const requestNotice = request.error === 'Payment was rejected by the user' && rejection ? null : request.error
   const notice = contextChanged && (pending || processing)
     ? 'Switch back to the wallet and network that received the request.'
-    : error ?? request.error
+    : error ?? requestNotice
 
   if (pending && !contextChanged && sources.length > 0) {
     return (
@@ -73,22 +75,27 @@ export default function PaymentApprovalScreen ({ id }: ApprovalScreenProps): Rea
   const resume = signed && !contextChanged && resumeSource != null && feeDuffs != null
     ? async () => { await approve(resumeSource, feeDuffs) }
     : undefined
-  const statusText = {
+  const statuses: Record<PaymentRequestStatus, ApprovalStatus | undefined> = {
     pending: undefined,
-    processing: signed
-      ? 'This payment was signed. It may already be on the network.'
-      : 'This payment is being processed. Refresh to check its status.',
-    completed: request.result?.delivery === 'queued' ? 'Payment queued.' : 'Payment sent.',
-    rejected: 'Payment rejected.',
-    failed: 'Payment failed.'
+    processing: {
+      label: signed ? 'Signed · may already be on the network' : 'Processing payment',
+      color: 'blue'
+    },
+    completed: {
+      label: request.result?.delivery === 'queued' ? 'Payment queued' : 'Payment sent',
+      color: 'turquoise'
+    },
+    rejected: { label: 'Payment rejected', color: 'light-gray' },
+    failed: { label: 'Payment failed', color: 'red' }
   }
 
   return (
     <ApprovalPanel
       title={title}
+      showLogo
       origin={origin}
       notice={notice ?? (pending && sources.length === 0 ? 'No payment source is available for this recipient.' : null)}
-      status={statusText[status]}
+      status={statuses[status]}
       approve={resume}
       approveLabel='Resume payment'
       approvingLabel='Sending…'
@@ -97,7 +104,7 @@ export default function PaymentApprovalScreen ({ id }: ApprovalScreenProps): Rea
       refresh={processing || (pending && contextChanged) ? refresh : undefined}
     >
       {review}
-      {feeDuffs != null && <SummaryRow label='Network fee' value={formatDuffs(feeDuffs)} />}
+      {feeDuffs != null && <SummaryRow compact label='Network fee' value={formatDuffs(feeDuffs)} />}
     </ApprovalPanel>
   )
 }
