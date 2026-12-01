@@ -44,6 +44,27 @@ const refundAddress = addresses[0] // where the site may send DASH back
 
 **Rejects** with `App connection was rejected` if the user rejects or closes the popup, or with a timeout error after 3 minutes.
 
+## `signer.signCoreTransaction()`
+
+```ts
+signCoreTransaction (hex: string): Promise<SignedCoreTransaction>
+
+interface SignedCoreTransaction {
+  signedHex: string // the transaction with this wallet's signatures
+  txid: string      // its id on the network, once you send it
+}
+```
+
+Asks the user to sign a Core (L1) transaction your site built. Opens the extension's approval window, resolves with the signed bytes, and rejects when the user declines or closes it.
+
+**Nothing is broadcast.** Sending the transaction is yours to do, which is the difference from `requestSendPayment()`, where the extension builds and sends the payment itself.
+
+Every input must be an unspent output of the connected wallet: there is no key for anything else, and a half-signed transaction would be no use to you. An input may carry the locking script of the output it spends, which is what the signature commits to, or nothing at all - the extension fills that in. An input carrying anything else is refused as already signed.
+
+Nothing about the transaction is taken on your word. The extension decodes it, prices every input from its own unspent outputs, and shows the user what leaves which address, where it goes, and what is left as the fee. If the two of you disagree about any of that, the user sees the extension's version.
+
+**Rejects** with `Transaction signing was rejected` if the user says no or closes the window, `Input <txid>:<vout> is not an unspent output of this wallet`, `Input <txid>:<vout> is already signed, or does not spend <address>`, `The transaction pays out more than its inputs hold`, and a timeout error after 3 minutes.
+
 ## `signer.signMessage()`
 
 ```ts
@@ -218,6 +239,8 @@ A failed request produces a `response` message with `payload: null` and the reas
 | `Could not find handler for method <method>` | Unknown method |
 | `Invalid payload: <reason>` | The payload failed validation |
 | `Connection must be requested for the calling origin <origin>` | `url` doesn't match the page's origin |
+| `hex must be an even number of hexadecimal characters` | `signCoreTransaction` was not given transaction bytes |
+| `Signing a transaction is only supported for a seedphrase wallet` | The wallet holds no seed to derive input keys from |
 | `The current wallet cannot make payments: it has no seed phrase` | `requestSendPayment` on a keystore wallet |
 | `Payments to <kind> are not supported yet` | No route pays that kind of recipient |
 | `Payment request <id> not found` | Unknown payment, or one another origin made |

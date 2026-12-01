@@ -6,6 +6,8 @@ import { MessagingMethods } from '../../types/enums/MessagingMethods'
 import { PublicAPIHandler } from './PublicAPIHandler'
 import { ConnectAppHandler } from './public/connectApp'
 import { RequestStateTransitionApprovalHandler } from './public/requestStateTransitionApproval'
+import { RequestCoreTransactionSignatureHandler } from './public/requestCoreTransactionSignature'
+import { CoreTransactionSignaturesRepository } from '../repository/CoreTransactionSignaturesRepository'
 import { RequestMessageSignatureHandler } from './public/requestMessageSignature'
 import { MessageSignaturesRepository } from '../repository/MessageSignaturesRepository'
 import { GetWalletBalanceHandler } from './public/getWalletBalance'
@@ -41,6 +43,7 @@ export class PublicAPI {
   identitiesRepository: IdentitiesRepository
   walletRepository: WalletRepository
   stateTransitionsRepository: StateTransitionsRepository
+  coreTransactionSignaturesRepository: CoreTransactionSignaturesRepository
   messageSignaturesRepository: MessageSignaturesRepository
   paymentRequestsRepository: PaymentRequestsRepository
 
@@ -58,11 +61,14 @@ export class PublicAPI {
     this.identitiesRepository = identitiesRepository
     this.walletRepository = new WalletRepository(storageAdapter, identitiesRepository)
     this.stateTransitionsRepository = new StateTransitionsRepository(storageAdapter)
+    this.coreTransactionSignaturesRepository = new CoreTransactionSignaturesRepository(storageAdapter)
     this.messageSignaturesRepository = new MessageSignaturesRepository(storageAdapter)
     this.paymentRequestsRepository = new PaymentRequestsRepository(storageAdapter)
 
     this.handlers = {
       [MessagingMethods.CONNECT_APP]: new ConnectAppHandler(appConnectRepository, identitiesRepository, this.walletRepository, storageAdapter),
+      [MessagingMethods.REQUEST_STATE_TRANSITION_APPROVAL]: new RequestStateTransitionApprovalHandler(this.stateTransitionsRepository, inspectStateTransition),
+      [MessagingMethods.REQUEST_CORE_TRANSACTION_SIGNATURE]: new RequestCoreTransactionSignatureHandler(this.coreTransactionSignaturesRepository)
       [MessagingMethods.REQUEST_STATE_TRANSITION_APPROVAL]: new RequestStateTransitionApprovalHandler(this.stateTransitionsRepository, inspectStateTransition),
       [MessagingMethods.REQUEST_MESSAGE_SIGNATURE]: new RequestMessageSignatureHandler(this.messageSignaturesRepository),
       [MessagingMethods.GET_WALLET_BALANCE]: new GetWalletBalanceHandler(readWalletBalance, storageAdapter),

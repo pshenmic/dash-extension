@@ -43,6 +43,11 @@ import { SendShieldedTransferResponse } from './messages/response/SendShieldedTr
 import { UnshieldToPlatformAddressPayload } from './messages/payloads/UnshieldToPlatformAddressPayload'
 import { UnshieldToPlatformAddressResponse } from './messages/response/UnshieldToPlatformAddressResponse'
 import { WithdrawShieldedToCorePayload } from './messages/payloads/WithdrawShieldedToCorePayload'
+import { GetCoreTransactionSignaturePayload } from './messages/payloads/GetCoreTransactionSignaturePayload'
+import { GetCoreTransactionSignatureResponse } from './messages/response/GetCoreTransactionSignatureResponse'
+import { ApproveCoreTransactionSignaturePayload } from './messages/payloads/ApproveCoreTransactionSignaturePayload'
+import { RejectCoreTransactionSignaturePayload } from './messages/payloads/RejectCoreTransactionSignaturePayload'
+import { CoreTransactionSignature } from './CoreTransactionSignature'
 import { GetMessageSignaturePayload } from './messages/payloads/GetMessageSignaturePayload'
 import { ApproveMessageSignaturePayload } from './messages/payloads/ApproveMessageSignaturePayload'
 import { RejectMessageSignaturePayload } from './messages/payloads/RejectMessageSignaturePayload'
@@ -780,6 +785,26 @@ export class PrivateAPIClient {
     const payload: WithdrawShieldedToCorePayload = { toCoreAddress, amountCredits, password, account, memo }
 
     return await this._rpcCall(MessagingMethods.WITHDRAW_SHIELDED_TO_CORE, payload, SHIELDED_PROVE_TIMEOUT)
+  }
+
+  // The approval screen for a transaction a website asked this wallet to sign:
+  // read it with what the wallet made of its bytes, then sign or turn it down.
+  async getCoreTransactionSignature (id: string): Promise<GetCoreTransactionSignatureResponse> {
+    const payload: GetCoreTransactionSignaturePayload = { id }
+
+    return await this._rpcCall(MessagingMethods.GET_CORE_TRANSACTION_SIGNATURE, payload)
+  }
+
+  async approveCoreTransactionSignature (id: string, password: string): Promise<CoreTransactionSignature> {
+    const payload: ApproveCoreTransactionSignaturePayload = { id, password }
+
+    return await this._rpcCall(MessagingMethods.APPROVE_CORE_TRANSACTION_SIGNATURE, payload)
+  }
+
+  async rejectCoreTransactionSignature (id: string): Promise<CoreTransactionSignature> {
+    const payload: RejectCoreTransactionSignaturePayload = { id }
+
+    return await this._rpcCall(MessagingMethods.REJECT_CORE_TRANSACTION_SIGNATURE, payload)
   }
 
   // The approval screen for a signature a website asked for: read it, then

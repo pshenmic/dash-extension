@@ -34,6 +34,10 @@ import { RemoveIdentityPrivateKeyHandler } from './private/identities/removePriv
 import { GetAllAppConnectsHandler } from './private/appConnect/getAllAppConnects'
 import { RemoveAppConnectHandler } from './private/appConnect/removeAppConnect'
 import { SetAppConnectIdentitiesHandler } from './private/appConnect/setAppConnectIdentities'
+import { CoreTransactionSignaturesRepository } from '../repository/CoreTransactionSignaturesRepository'
+import { GetCoreTransactionSignatureHandler } from './private/coreTransactionSignatures/getCoreTransactionSignature'
+import { ApproveCoreTransactionSignatureHandler } from './private/coreTransactionSignatures/approveCoreTransactionSignature'
+import { RejectCoreTransactionSignatureHandler } from './private/coreTransactionSignatures/rejectCoreTransactionSignature'
 import { GetMessageSignatureHandler } from './private/messageSignatures/getMessageSignature'
 import { ApproveMessageSignatureHandler } from './private/messageSignatures/approveMessageSignature'
 import { RejectMessageSignatureHandler } from './private/messageSignatures/rejectMessageSignature'
@@ -164,6 +168,7 @@ export class PrivateAPI extends MessageDispatcher {
     const coreExplorer = new CoreExplorerService()
     const coreUtxos = new CoreUtxosService(this.sdk, coreExplorer)
     const coreSpend = new CoreSpendService(this.sdk, this.coreSDK, coreUtxos)
+    const coreTransactionSignaturesRepository = new CoreTransactionSignaturesRepository(this.storageAdapter)
     const paymentRequestsRepository = new PaymentRequestsRepository(this.storageAdapter)
     // Every way a website's payment request can be paid. A (source, recipient)
     // pair missing here is refused by name.
@@ -237,6 +242,9 @@ export class PrivateAPI extends MessageDispatcher {
       [MessagingMethods.APPROVE_APP_CONNECT]: new ApproveAppConnectHandler(appConnectRepository, identitiesRepository, walletRepository, coreUtxos),
       [MessagingMethods.REJECT_APP_CONNECT]: new RejectAppConnectHandler(appConnectRepository),
       [MessagingMethods.SET_APP_CONNECT_IDENTITIES]: new SetAppConnectIdentitiesHandler(appConnectRepository, identitiesRepository),
+      [MessagingMethods.GET_CORE_TRANSACTION_SIGNATURE]: new GetCoreTransactionSignatureHandler(coreTransactionSignaturesRepository, walletRepository, coreSpend),
+      [MessagingMethods.APPROVE_CORE_TRANSACTION_SIGNATURE]: new ApproveCoreTransactionSignatureHandler(coreTransactionSignaturesRepository, walletRepository, coreSpend),
+      [MessagingMethods.REJECT_CORE_TRANSACTION_SIGNATURE]: new RejectCoreTransactionSignatureHandler(coreTransactionSignaturesRepository),
       [MessagingMethods.GET_MESSAGE_SIGNATURE]: new GetMessageSignatureHandler(messageSignaturesRepository),
       [MessagingMethods.APPROVE_MESSAGE_SIGNATURE]: new ApproveMessageSignatureHandler(messageSignaturesRepository, walletRepository, this.sdk, coreExplorer),
       [MessagingMethods.REJECT_MESSAGE_SIGNATURE]: new RejectMessageSignatureHandler(messageSignaturesRepository),
