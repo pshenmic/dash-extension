@@ -3,6 +3,7 @@ import { EventData } from './EventData'
 import { MessagingMethods } from './enums/MessagingMethods'
 import { ConnectAppResponse } from './messages/response/ConnectAppResponse'
 import { RequestStateTransitionApprovalResponse } from './messages/response/RequestStateTransitionApprovalResponse'
+import { GetWalletBalanceResponse } from './messages/response/GetWalletBalanceResponse'
 import { RequestSendPaymentResponse } from './messages/response/RequestSendPaymentResponse'
 import { RequestSendPaymentPayload } from './messages/payloads/RequestSendPaymentPayload'
 import { GetPaymentStatusPayload } from './messages/payloads/GetPaymentStatusPayload'
@@ -23,6 +24,10 @@ export class PublicAPIClient {
       {
         base64
       })
+  }
+
+  async getWalletBalance (): Promise<GetWalletBalanceResponse> {
+    return await this._rpcCall(MessagingMethods.GET_WALLET_BALANCE)
   }
 
   // A payment the website asked for: queue it, follow it, give up on it. The

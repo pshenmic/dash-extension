@@ -44,6 +44,23 @@ const refundAddress = addresses[0] // where the site may send DASH back
 
 **Rejects** with `App connection was rejected` if the user rejects or closes the popup, or with a timeout error after 3 minutes.
 
+## `signer.getBalance()`
+
+```ts
+getBalance (): Promise<WalletBalance>
+
+interface WalletBalance {
+  balance: string // duffs of the whole wallet account
+  network: string
+}
+```
+
+How much the wallet holds on L1. Needs an approved connection: an origin the user has not connected is refused like every other method.
+
+`balance` is a string because `bigint` does not cross the messaging boundary; parse it with `BigInt(...)`. It covers the wallet's whole Core account, not one address, and the explorer indexes the mempool, so a payment made a moment ago is already in it.
+
+Nothing else about the wallet comes back: the transaction count, the used addresses and the explorer's next free index stay inside the extension.
+
 ## `dashPlatformExtension.requestSendPayment()`
 
 ```ts

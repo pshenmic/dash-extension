@@ -9,6 +9,7 @@ import {
 import { ConnectAppResponse } from '../types/messages/response/ConnectAppResponse'
 import { WalletInfo } from '../types/WalletInfo'
 import { SignedStateTransitionData } from '../types/SignedStateTransitionData'
+import { WalletBalance } from '../types/WalletBalance'
 
 export class ExtensionSigner {
   publicAPIClient: PublicAPIClient
@@ -54,6 +55,16 @@ export class ExtensionSigner {
     }
 
     return { currentIdentity: response.currentIdentity, identities: response.identities, addresses: response.addresses }
+  }
+
+  /**
+   * How much the wallet holds on L1, in duffs. Needs an approved connection:
+   * an origin the user has not connected is refused like any other method.
+   */
+  async getBalance (): Promise<WalletBalance> {
+    const { balance, network } = await this.publicAPIClient.getWalletBalance()
+
+    return { balance, network }
   }
 
   async signAndBroadcast (stateTransition: string): Promise<SignedStateTransitionData> {
