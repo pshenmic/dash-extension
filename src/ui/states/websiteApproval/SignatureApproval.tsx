@@ -14,18 +14,18 @@ interface SignatureApprovalProps {
   request: SignatureRequest
   children: React.ReactNode
   approve?: (password: string) => Promise<void>
-  reject: () => Promise<void>
+  cancel: () => Promise<void>
   refresh: () => Promise<void>
 }
 
 const statuses: Record<SignatureRequest['status'], ApprovalStatus | undefined> = {
   pending: undefined,
   approved: { label: 'Signature sent to the requesting site', color: 'turquoise' },
-  rejected: { label: 'Request rejected', color: 'light-gray' },
+  rejected: { label: 'Request cancelled', color: 'light-gray' },
   error: { label: 'Signing failed', color: 'red' }
 }
 
-export function SignatureApproval ({ title, showLogo, request, children, approve, reject, refresh }: SignatureApprovalProps): React.JSX.Element {
+export function SignatureApproval ({ title, showLogo, request, children, approve, cancel, refresh }: SignatureApprovalProps): React.JSX.Element {
   const api = useExtensionAPI()
   const pending = request.status === 'pending'
 
@@ -50,7 +50,15 @@ export function SignatureApproval ({ title, showLogo, request, children, approve
         : undefined}
       approveLabel='Sign'
       approvingLabel='Signing…'
-      reject={pending ? reject : undefined}
+      cancel={pending
+        ? async () => {
+          await cancel().catch(async error => {
+            await refresh()
+            throw error
+          })
+        }
+        : undefined}
+      cancelLabel={approve == null ? 'Close' : 'Cancel'}
     >
       {children}
     </ApprovalPanel>

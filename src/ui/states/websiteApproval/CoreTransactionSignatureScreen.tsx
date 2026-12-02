@@ -30,7 +30,7 @@ export default function CoreTransactionSignatureScreen ({ id }: ApprovalScreenPr
       approve={summary == null
         ? undefined
         : async password => { setData({ summary, request: await api.approveCoreTransactionSignature(id, password) }) }}
-      reject={async () => { setData({ summary, request: await api.rejectCoreTransactionSignature(id) }) }}
+      cancel={async () => { setData({ summary, request: await api.rejectCoreTransactionSignature(id) }) }}
       refresh={refresh}
     >
       {summary != null && <CoreTransactionDetails summary={summary} />}

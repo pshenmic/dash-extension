@@ -10,6 +10,7 @@ import { AppConnect } from '../../../types/AppConnect'
 import { AppConnectStatus } from '../../../types/enums/AppConnectStatus'
 import { AppConnectHero } from './AppConnectHero'
 import { AppConnectPermissions } from './AppConnectPermissions'
+import { usePermissionBalances } from './usePermissionBalances'
 import type { OutletContext } from '../../types'
 
 function AppConnectState (): React.JSX.Element {
@@ -48,12 +49,18 @@ function AppConnectRequest ({ id }: { id: string | undefined }): React.JSX.Eleme
   }
 
   if (appConnect.status !== AppConnectStatus.pending) {
+    const descriptions = {
+      approved: 'This connection request has already been approved.',
+      rejected: 'This connection request has already been cancelled.',
+      error: 'This connection request could not be processed.'
+    }
+
     return (
       <div className='app-connect-screen screen-content gap-6'>
         <AppConnectHero
           url={appConnect.url}
           title='Request already processed'
-          description={`This connection request has already been ${appConnect.status === AppConnectStatus.approved ? 'approved' : 'rejected'}.`}
+          description={descriptions[appConnect.status]}
         />
         <Button colorScheme='lightBlue' size='xl' className='w-full mt-auto' onClick={() => window.close()}>
           Close
@@ -67,14 +74,15 @@ function AppConnectRequest ({ id }: { id: string | undefined }): React.JSX.Eleme
 
 function AppConnectForm ({ appConnect }: { appConnect: AppConnect }): React.JSX.Element {
   const extensionAPI = useExtensionAPI()
-  const { availableIdentities, identitiesLoaded } = useOutletContext<OutletContext>()
+  const { availableIdentities, identitiesLoaded, currentNetwork } = useOutletContext<OutletContext>()
   const [addresses, reloadAddresses] = useWebsiteCoreAddresses(true)
   const [pickedIdentities, setPickedIdentities] = useState<string[] | null>(null)
   const [pickedAddresses, setPickedAddresses] = useState<string[] | null>(null)
-  const [processingStatus, setProcessingStatus] = useState<'approving' | 'rejecting' | null>(null)
+  const [processingStatus, setProcessingStatus] = useState<'approving' | 'cancelling' | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const identityOptions = identitiesLoaded ? availableIdentities.map(identity => identity.identifier) : []
+  const { coreBalances, identityBalances } = usePermissionBalances(addresses.data, identityOptions, currentNetwork)
   const identities = identityOptions.filter(identity => pickedIdentities?.includes(identity) ?? true)
   const selectedAddresses = (addresses.data ?? []).filter(address => pickedAddresses?.includes(address) ?? true)
   const busy = processingStatus != null
@@ -85,7 +93,7 @@ function AppConnectForm ({ appConnect }: { appConnect: AppConnect }): React.JSX.
   const decide = async (approve: boolean): Promise<void> => {
     if (busy || (approve && !canConnect)) return
 
-    setProcessingStatus(approve ? 'approving' : 'rejecting')
+    setProcessingStatus(approve ? 'approving' : 'cancelling')
     setError(null)
     try {
       if (approve) {
@@ -96,7 +104,7 @@ function AppConnectForm ({ appConnect }: { appConnect: AppConnect }): React.JSX.
       window.close()
     } catch (error) {
       console.log('Connection decision failed:', error)
-      setError(approve ? 'Could not approve the connection. Try again.' : 'Could not reject the connection. Try again.')
+      setError(approve ? 'Could not approve the connection. Try again.' : 'Could not cancel the connection. Try again.')
       setProcessingStatus(null)
     }
   }
@@ -111,9 +119,11 @@ function AppConnectForm ({ appConnect }: { appConnect: AppConnect }): React.JSX.
       <AppConnectPermissions
         identities={identityOptions}
         identitiesLoaded={identitiesLoaded}
+        identityBalances={identityBalances}
         selectedIdentities={identities}
         onIdentitiesChange={setPickedIdentities}
         addresses={addresses}
+        coreBalances={coreBalances}
         addressesSkipped={addresses.loading && !addressesPending}
         selectedAddresses={selectedAddresses}
         onAddressesChange={setPickedAddresses}
@@ -136,7 +146,7 @@ function AppConnectForm ({ appConnect }: { appConnect: AppConnect }): React.JSX.
           disabled={busy}
           onClick={() => { void decide(false) }}
         >
-          {processingStatus === 'rejecting' ? 'Rejecting...' : 'Reject'}
+          {processingStatus === 'cancelling' ? 'Cancelling...' : 'Cancel'}
         </Button>
         <Button
           colorScheme='brand'

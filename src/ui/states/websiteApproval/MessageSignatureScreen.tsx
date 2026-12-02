@@ -27,7 +27,7 @@ export default function MessageSignatureScreen ({ id }: ApprovalScreenProps): Re
       showLogo
       request={data}
       approve={async password => { setData(await api.approveMessageSignature(id, password)) }}
-      reject={async () => { setData(await api.rejectMessageSignature(id)) }}
+      cancel={async () => { setData(await api.rejectMessageSignature(id)) }}
       refresh={refresh}
     >
       <SummaryRow label='Signing address' value={<Identifier size='xs' className='min-w-0 break-all' linesAdjustment={false}>{data.address}</Identifier>} />

@@ -31,17 +31,18 @@ interface ApprovalPanelProps {
   approvingLabel?: string
   approvalDisabled?: boolean
   needsPassword?: boolean
-  reject?: () => Promise<void>
+  cancel?: () => Promise<void>
+  cancelLabel?: 'Cancel' | 'Close'
   refresh?: () => Promise<void>
 }
 
 export function ApprovalPanel ({
   title, showLogo, origin, notice, status, centerStatus, children, centeredContent, approve, approveLabel = 'Approve',
-  approvingLabel = 'Approving…', approvalDisabled = false, needsPassword = true, reject, refresh
+  approvingLabel = 'Approving…', approvalDisabled = false, needsPassword = true, cancel, cancelLabel = 'Cancel', refresh
 }: ApprovalPanelProps): React.JSX.Element {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [action, setAction] = useState<'approve' | 'reject' | 'refresh' | null>(null)
+  const [action, setAction] = useState<'approve' | 'cancel' | 'refresh' | null>(null)
   const busyRef = useRef(false)
   const busy = action != null
   const canApprove = approve != null && !approvalDisabled && (!needsPassword || password.length > 0)
@@ -111,11 +112,16 @@ export function ApprovalPanel ({
         <div className='flex flex-wrap gap-2.5'>
           <Button
             type='button' size='xl' colorScheme='lightBlue' className='flex-1' disabled={busy} onClick={() => {
-              if (reject == null) window.close()
-              else void run('reject', reject)
+              if (cancel == null) window.close()
+              else {
+                void run('cancel', async () => {
+                  await cancel()
+                  window.close()
+                })
+              }
             }}
           >
-            {reject == null ? 'Close' : action === 'reject' ? 'Rejecting…' : 'Reject'}
+            {cancel == null ? 'Close' : action === 'cancel' ? 'Cancelling…' : cancelLabel}
           </Button>
           {refresh != null && (
             <Button type='button' size='xl' colorScheme='lightBlue' className='flex-1' disabled={busy} onClick={() => { void run('refresh', refresh) }}>

@@ -31,8 +31,11 @@ export default function PaymentApprovalScreen ({ id }: ApprovalScreenProps): Rea
   const completed = status === PaymentRequestStatus.completed
   const signed = processing && transactions.length > 0
   const pending = status === PaymentRequestStatus.pending
-  const reject = async (): Promise<void> => {
-    const result = await api.rejectPaymentRequest(id)
+  const cancel = async (): Promise<void> => {
+    const result = await api.rejectPaymentRequest(id).catch(async error => {
+      await refresh()
+      throw error
+    })
     setData({ ...data, request: result.request })
   }
 
@@ -66,7 +69,7 @@ export default function PaymentApprovalScreen ({ id }: ApprovalScreenProps): Rea
         sources={sources}
         notice={notice}
         refresh={refresh}
-        reject={reject}
+        cancel={cancel}
         approve={approve}
       >
         {review}
@@ -92,7 +95,7 @@ export default function PaymentApprovalScreen ({ id }: ApprovalScreenProps): Rea
       color: 'turquoise',
       visuallyHidden: sent
     },
-    rejected: { label: 'Payment rejected', color: 'light-gray' },
+    rejected: { label: 'Payment cancelled', color: 'light-gray' },
     failed: { label: 'Payment failed', color: 'red' }
   }
 
@@ -128,7 +131,7 @@ export default function PaymentApprovalScreen ({ id }: ApprovalScreenProps): Rea
       approveLabel='Resume payment'
       approvingLabel='Sending…'
       needsPassword={false}
-      reject={pending || (processing && !signed) ? reject : undefined}
+      cancel={pending || (processing && !signed) ? cancel : undefined}
       refresh={processing || (pending && contextChanged) ? refresh : undefined}
     >
       {review}

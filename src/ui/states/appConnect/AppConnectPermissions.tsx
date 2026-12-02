@@ -8,9 +8,11 @@ import type { AsyncState } from '../../hooks'
 interface AppConnectPermissionsProps {
   identities: string[]
   identitiesLoaded: boolean
+  identityBalances?: ReadonlyMap<string, bigint>
   selectedIdentities: string[]
   onIdentitiesChange: (identities: string[]) => void
   addresses: AsyncState<string[]>
+  coreBalances?: ReadonlyMap<string, bigint>
   addressesSkipped: boolean
   selectedAddresses: string[]
   onAddressesChange: (addresses: string[]) => void
@@ -52,7 +54,7 @@ function LoadingAddresses ({ onSkip, disabled }: { onSkip?: () => void, disabled
   )
 }
 
-export function AppConnectPermissions ({ identities, identitiesLoaded, selectedIdentities, onIdentitiesChange, addresses, addressesSkipped, selectedAddresses, onAddressesChange, reloadAddresses, onSkipAddresses, disabled }: AppConnectPermissionsProps): React.JSX.Element {
+export function AppConnectPermissions ({ identities, identitiesLoaded, identityBalances, selectedIdentities, onIdentitiesChange, addresses, coreBalances, addressesSkipped, selectedAddresses, onAddressesChange, reloadAddresses, onSkipAddresses, disabled }: AppConnectPermissionsProps): React.JSX.Element {
   const loadingAddresses = addresses.loading && !addressesSkipped
 
   return (
@@ -63,7 +65,7 @@ export function AppConnectPermissions ({ identities, identitiesLoaded, selectedI
         {identities.length > 0
           ? (
             <>
-              <WebsitePermissionSelector type='identities' options={identities} selected={selectedIdentities} onChange={onIdentitiesChange} disabled={disabled} />
+              <WebsitePermissionSelector type='identities' options={identities} selected={selectedIdentities} onChange={onIdentitiesChange} balances={identityBalances} disabled={disabled} />
               {selectedIdentities.length > 0 && <Text size='xs' dim>The website can request L2 transaction signing for these identities. Each request needs your approval.</Text>}
             </>
             )
@@ -74,7 +76,7 @@ export function AppConnectPermissions ({ identities, identitiesLoaded, selectedI
         {loadingAddresses && <LoadingAddresses onSkip={onSkipAddresses} disabled={disabled} />}
         {addressesSkipped && <Text size='sm' weight='medium' dim className='self-start rounded-full bg-white px-2 py-1'>No L1 addresses selected</Text>}
         {addresses.data != null && (addresses.data.length > 0
-          ? <WebsitePermissionSelector type='addresses' options={addresses.data} selected={selectedAddresses} onChange={onAddressesChange} disabled={disabled} />
+          ? <WebsitePermissionSelector type='addresses' options={addresses.data} selected={selectedAddresses} onChange={onAddressesChange} balances={coreBalances} disabled={disabled} />
           : <Text size='xs' dim>This wallet has no L1 addresses available</Text>)}
         {(loadingAddresses || selectedAddresses.length > 0) && <Text size='xs' dim>Addresses from this wallet for receiving DASH.</Text>}
         {addresses.error != null && (

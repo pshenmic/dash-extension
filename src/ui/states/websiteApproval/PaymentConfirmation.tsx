@@ -21,11 +21,11 @@ interface PaymentConfirmationProps {
   notice?: string | null
   children: React.ReactNode
   refresh: () => Promise<void>
-  reject: () => Promise<void>
+  cancel: () => Promise<void>
   approve: (source: PaymentSourceType, feeDuffs: string, password: string) => Promise<void>
 }
 
-export function PaymentConfirmation ({ title, id, origin, sources, notice, children, refresh, reject, approve }: PaymentConfirmationProps): React.JSX.Element {
+export function PaymentConfirmation ({ title, id, origin, sources, notice, children, refresh, cancel, approve }: PaymentConfirmationProps): React.JSX.Element {
   const api = useExtensionAPI()
   const [selected, select] = useState(sources[0])
   const source = sources.includes(selected) ? selected : sources[0]
@@ -58,7 +58,7 @@ export function PaymentConfirmation ({ title, id, origin, sources, notice, child
       approveLabel='Send payment'
       approvingLabel='Sending…'
       approvalDisabled={quote == null || estimate.loading}
-      reject={reject}
+      cancel={cancel}
       refresh={estimate.error != null ? refreshQuote : undefined}
     >
       {children}
