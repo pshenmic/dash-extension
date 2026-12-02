@@ -3,14 +3,24 @@ import { CoreAddressChain } from '../../types/enums/CoreAddressChain'
 import { useAsyncState, type AsyncState } from './useAsyncState'
 import { useExtensionAPI } from './useExtensionAPI'
 
-export function useWebsiteCoreAddresses (enabled: boolean): [AsyncState<string[]>, () => void] {
+export interface WebsiteCoreAddresses {
+  receiving: string[]
+  change: string[]
+}
+
+export function useWebsiteCoreAddresses (enabled: boolean): [AsyncState<WebsiteCoreAddresses>, () => void] {
   const extensionAPI = useExtensionAPI()
-  const [state, load] = useAsyncState<string[]>(null, { initialLoading: true })
+  const [state, load] = useAsyncState<WebsiteCoreAddresses>(null, { initialLoading: true })
 
   const refresh = useCallback((): void => {
     void load(async () => {
       const entries = await extensionAPI.listCoreAddresses()
-      return entries.filter(entry => entry.chain === CoreAddressChain.receiving).map(entry => entry.address)
+      const addresses: WebsiteCoreAddresses = { receiving: [], change: [] }
+      for (const entry of entries) {
+        if (entry.chain === CoreAddressChain.receiving) addresses.receiving.push(entry.address)
+        if (entry.chain === CoreAddressChain.change) addresses.change.push(entry.address)
+      }
+      return addresses
     })
   }, [extensionAPI, load])
 

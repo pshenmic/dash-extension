@@ -9,6 +9,7 @@ export interface WebsitePermission {
   selected: string[]
   onChange: (selected: string[]) => void
   balances?: ReadonlyMap<string, bigint>
+  changeAddresses?: string[]
 }
 
 const LABELS = {
@@ -16,44 +17,58 @@ const LABELS = {
   addresses: 'L1 addresses'
 }
 
-function ChecklistRow ({ checked, onChange, children }: { checked: boolean, onChange: () => void, children: React.ReactNode }): React.JSX.Element {
-  return (
-    <label className='flex items-center justify-between gap-3 px-3 py-2 rounded-xl hover:bg-dash-primary-dark-blue/[0.03] cursor-pointer'>
+function ChecklistRow ({ selection, children }: { selection?: { checked: boolean, onChange: () => void }, children: React.ReactNode }): React.JSX.Element {
+  const rowClassName = 'flex items-center justify-between gap-3 px-3 py-2 rounded-xl'
+  const content = (
+    <>
       {children}
-      <Checkbox checked={checked} onChange={onChange} shape='circle' size='sm' className='shrink-0' />
-    </label>
+      <span className='flex size-4 shrink-0 items-center justify-center' aria-hidden={selection == null ? true : undefined}>
+        {selection != null && <Checkbox {...selection} shape='circle' size='sm' className='shrink-0' />}
+      </span>
+    </>
   )
+
+  return selection == null
+    ? <div className={rowClassName}>{content}</div>
+    : <label className={`${rowClassName} hover:bg-dash-primary-dark-blue/[0.03] cursor-pointer`}>{content}</label>
 }
 
-function PermissionChecklist ({ id, type, options, selected, onChange, balances, disabled, groupSelection }: WebsitePermission & { id: string, disabled: boolean, groupSelection: boolean }): React.JSX.Element {
+function PermissionChecklist ({ id, type, options, selected, onChange, balances, changeAddresses = [], disabled, groupSelection }: WebsitePermission & { id: string, disabled: boolean, groupSelection: boolean }): React.JSX.Element {
   const allSelected = selected.length === options.length
   const label = LABELS[type]
   const decimals = type === 'addresses' ? CORE_DASH_DECIMALS : PLATFORM_DASH_DECIMALS
-  const ordered = type === 'addresses' && balances != null
-    ? [...options].sort((left, right) => {
-        const difference = (balances.get(right) ?? 0n) - (balances.get(left) ?? 0n)
-        return difference === 0n ? 0 : difference > 0n ? 1 : -1
-      })
-    : options
+  const rows = [
+    ...options.map(value => ({ value, isChange: false })),
+    ...changeAddresses.map(value => ({ value, isChange: true }))
+  ]
+  if (type === 'addresses' && balances != null) {
+    rows.sort((left, right) => {
+      const difference = (balances.get(right.value) ?? 0n) - (balances.get(left.value) ?? 0n)
+      return difference === 0n ? 0 : difference > 0n ? 1 : -1
+    })
+  }
 
   const toggle = (value: string): void => {
     onChange(selected.includes(value) ? selected.filter(entry => entry !== value) : [...selected, value])
   }
 
   return (
-    <fieldset id={id} aria-label={`Choose ${label}`} disabled={disabled} className='w-full min-w-0 p-1 max-h-[9.5rem] overflow-y-auto rounded-xl bg-white disabled:opacity-60'>
+    <fieldset id={id} aria-label={changeAddresses.length > 0 ? label : `Choose ${label}`} disabled={disabled} className='w-full min-w-0 p-1 max-h-[9.5rem] overflow-y-auto rounded-xl bg-white disabled:opacity-60'>
       {!groupSelection && options.length > 1 && (
-        <ChecklistRow checked={allSelected} onChange={() => onChange(allSelected ? [] : options)}>
+        <ChecklistRow selection={{ checked: allSelected, onChange: () => onChange(allSelected ? [] : options) }}>
           <Text size='sm' weight='medium'>All {label}</Text>
         </ChecklistRow>
       )}
-      {ordered.map(value => {
+      {rows.map(({ value, isChange }) => {
         const balance = balances?.get(value)
         return (
-          <ChecklistRow key={value} checked={selected.includes(value)} onChange={() => toggle(value)}>
-            <Identifier size='xs' avatar={type === 'identities'} highlight='both' linesAdjustment={false} className='min-w-0 flex-1'>
-              {value}
-            </Identifier>
+          <ChecklistRow key={value} selection={isChange ? undefined : { checked: selected.includes(value), onChange: () => toggle(value) }}>
+            <span className='flex min-w-0 flex-1 flex-col'>
+              <Identifier size='xs' avatar={type === 'identities'} highlight='both' linesAdjustment={false} className='min-w-0'>
+                {value}
+              </Identifier>
+              {isChange && <Text size='xs' dim>Wallet change · not shared</Text>}
+            </span>
             {balance != null && (
               <Text size='xs' weight='medium' dim={balance === 0n} className='shrink-0 text-right tabular-nums whitespace-nowrap'>
                 {formatDashAmount(balance, decimals)} DASH
@@ -78,11 +93,14 @@ export function WebsitePermissionSelectors ({ permissions, disabled = false, gro
   return (
     <div className='flex min-w-0 flex-col gap-2'>
       <div className='flex flex-wrap items-center gap-2'>
-        {available.map(({ type, options, selected, onChange }) => {
+        {available.map(({ type, options, selected, onChange, changeAddresses }) => {
           const open = openType === type
           const highlighted = open && available.length > 1
           const label = LABELS[type]
-          const summary = selected.length === 0 ? `No ${label}` : `${selected.length} of ${options.length} ${label}`
+          const hasChangeAddresses = (changeAddresses?.length ?? 0) > 0
+          const summary = hasChangeAddresses
+            ? (options.length > 0 ? `${selected.length} of ${options.length} receiving addresses` : 'View L1 addresses')
+            : (selected.length === 0 ? `No ${label}` : `${selected.length} of ${options.length} ${label}`)
           const checked = options.length > 0 && selected.length === options.length
           const mixed = selected.length > 0 && !checked
 
@@ -112,16 +130,16 @@ export function WebsitePermissionSelectors ({ permissions, disabled = false, gro
             </WebsitePermissionButton>
           )
 
-          return groupSelection
+          return groupSelection && options.length > 0
             ? (
               <div key={type} className='flex min-w-0 max-w-full items-center gap-1'>
                 <label className='grid size-6 shrink-0 place-items-center'>
                   <input
                     type='checkbox'
                     ref={input => { if (input != null) input.indeterminate = mixed }}
-                    aria-label={`Select all ${label}`}
+                    aria-label={hasChangeAddresses ? 'Select all receiving addresses' : `Select all ${label}`}
                     checked={checked}
-                    disabled={disabled || options.length === 0}
+                    disabled={disabled}
                     onChange={() => onChange(checked ? [] : options)}
                     className='size-4 cursor-pointer accent-dash-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dash-brand disabled:cursor-default'
                   />

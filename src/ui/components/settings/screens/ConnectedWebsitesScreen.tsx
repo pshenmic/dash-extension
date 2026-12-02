@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { Text, Button, WebIcon } from 'dash-ui-kit/react'
-import { useExtensionAPI, useAsyncState } from '../../../hooks'
-import { useWebsiteCoreAddresses } from '../../../hooks/useWebsiteCoreAddresses'
+import { useExtensionAPI, useAsyncState, useWebsiteCoreAddresses } from '../../../hooks'
 import { ConfirmDialog } from '../../controls'
 import { Banner } from '../../cards'
 import { ConnectedWebsiteItem } from '../../websites/ConnectedWebsiteItem'
@@ -140,7 +139,7 @@ function ConnectedWebsites (): React.JSX.Element {
             key={website.id}
             website={website}
             walletIdentities={walletIdentities}
-            walletAddresses={addresses.data}
+            walletAddresses={addresses.data?.receiving ?? null}
             isDisconnecting={operation?.type === 'disconnecting' && (operation.websiteId == null || operation.websiteId === website.id)}
             isSaving={operation?.type === 'saving' && operation.websiteId === website.id}
             disabled={busy}

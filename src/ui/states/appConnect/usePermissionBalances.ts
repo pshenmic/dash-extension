@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { useAsyncState, useExtensionAPI, usePlatformExplorerClient } from '../../hooks'
+import { useAsyncState, useExtensionAPI, usePlatformExplorerClient, type WebsiteCoreAddresses } from '../../hooks'
 import { promisePool } from '../../../utils/promisePool'
 import type { NetworkType } from '../../../types'
 
 const IDENTITY_BALANCE_TIMEOUT_MS = 10_000
 
-export function usePermissionBalances (addresses: string[] | null, identities: string[], network: NetworkType | null): {
+export function usePermissionBalances (addresses: WebsiteCoreAddresses | null, identities: string[], network: NetworkType | null): {
   coreBalances: ReadonlyMap<string, bigint> | undefined
   identityBalances: ReadonlyMap<string, bigint> | undefined
 } {
@@ -22,10 +22,12 @@ export function usePermissionBalances (addresses: string[] | null, identities: s
   }, [api, loadSettings])
 
   useEffect(() => {
-    if (!showBalances || addresses == null || addresses.length === 0) return
+    if (!showBalances || addresses == null) return
+    const allAddresses = [...addresses.receiving, ...addresses.change]
+    if (allAddresses.length === 0) return
 
     void loadCore(async () => {
-      const balances = new Map(addresses.map(address => [address, 0n]))
+      const balances = new Map(allAddresses.map(address => [address, 0n]))
       for (const { address, amount } of await api.listCoreUtxos()) {
         const current = balances.get(address)
         if (current != null) balances.set(address, current + BigInt(amount))

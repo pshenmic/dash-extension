@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useOutletContext, useParams } from 'react-router-dom'
 import { Text, Button } from 'dash-ui-kit/react'
-import { useExtensionAPI, useAsyncState } from '../../hooks'
-import { useWebsiteCoreAddresses } from '../../hooks/useWebsiteCoreAddresses'
+import { useExtensionAPI, useAsyncState, useWebsiteCoreAddresses } from '../../hooks'
 import { withAccessControl } from '../../components/auth/withAccessControl'
 import ScreenLoader from '../../components/layout/screens/ScreenLoader'
 import { Banner } from '../../components/cards'
@@ -84,7 +83,7 @@ function AppConnectForm ({ appConnect }: { appConnect: AppConnect }): React.JSX.
   const identityOptions = identitiesLoaded ? availableIdentities.map(identity => identity.identifier) : []
   const { coreBalances, identityBalances } = usePermissionBalances(addresses.data, identityOptions, currentNetwork)
   const identities = identityOptions.filter(identity => pickedIdentities?.includes(identity) ?? true)
-  const selectedAddresses = (addresses.data ?? []).filter(address => pickedAddresses?.includes(address) ?? true)
+  const selectedAddresses = (addresses.data?.receiving ?? []).filter(address => pickedAddresses?.includes(address) ?? true)
   const busy = processingStatus != null
   const addressesPending = addresses.loading && pickedAddresses == null
   const hasSelection = identities.length > 0 || selectedAddresses.length > 0
