@@ -229,7 +229,7 @@ Build the unsigned transaction on the active network. Every input must reference
 
 The method returns `{ signedHex, txid }`. Your dApp is responsible for broadcasting `signedHex` if it wants the transaction sent.
 
-Repeating an identical message or unsigned Core transaction can reuse a stored signing result, including a rejection or error. To start a new message signing request after a failure, issue a fresh challenge. To start a new Core signing request after a rejection or a stored error, build a new unsigned transaction.
+To retry Core signing after a rejection, call `signCoreTransaction()` again from a new click with the same unsigned HEX. The extension asks for approval again. To retry message signing after a failure, issue a fresh challenge because the extension can reuse the stored result for the same message.
 
 ### Request a payment
 

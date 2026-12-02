@@ -218,6 +218,7 @@ export const MAX_STORED_STATE_TRANSITIONS = 200
 export const MAX_SIGNED_CORE_TRANSACTION_HEX = 200 * 1024
 
 export const MAX_STORED_CORE_TRANSACTION_SIGNATURES = 50
+export const MAX_STORED_CORE_TRANSACTION_SIGNATURE_BYTES = 2 * 1024 * 1024
 
 // A signed message is something a person reads before approving, so it is
 // bounded by what a human will actually read rather than by storage.

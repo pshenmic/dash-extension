@@ -1,4 +1,4 @@
-import { hexToBytes, popupWindow, validateHex, wait } from '../utils/browser'
+import { bytesToHex, hexToBytes, popupWindow, validateHex, wait } from '../utils/browser'
 import { MESSAGING_TIMEOUT } from '../constants'
 import { StateTransitionStatus } from '../types/enums/StateTransitionStatus'
 import { PublicAPIClient } from '../types'
@@ -133,11 +133,12 @@ export class ExtensionSigner {
    * Nothing is broadcast: the website sends what it gets back.
    */
   async signCoreTransaction (hex: string): Promise<SignedCoreTransaction> {
-    let response = await this.publicAPIClient.requestCoreTransactionSignature(hex)
+    const attemptId = bytesToHex(crypto.getRandomValues(new Uint8Array(16)))
+    let response = await this.publicAPIClient.requestCoreTransactionSignature(hex, attemptId)
 
     let popupRef: Window | null = null
     if (response.request.status === 'pending') {
-      popupRef = popupWindow(response.redirectUrl, 'signCoreTransaction', window, 430, 600)
+      popupRef = popupWindow(response.redirectUrl, `signCoreTransaction_${response.request.id}`, window, 430, 600)
     }
 
     const startTimestamp = new Date()
@@ -149,7 +150,7 @@ export class ExtensionSigner {
         throw new Error('Failed to receive the transaction signature due timeout')
       }
 
-      response = await this.publicAPIClient.requestCoreTransactionSignature(hex)
+      response = await this.publicAPIClient.requestCoreTransactionSignature(hex, attemptId, true)
 
       // Checked after the poll so an approval that landed in the same tick
       // resolves through the normal path first.
