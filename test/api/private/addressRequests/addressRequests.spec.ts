@@ -1,0 +1,207 @@
+import { GetAddressRequestHandler } from '../../../../src/content-script/api/private/addressRequests/getAddressRequest'
+import {
+  ApproveAddressRequestHandler
+} from '../../../../src/content-script/api/private/addressRequests/approveAddressRequest'
+import {
+  RejectAddressRequestHandler
+} from '../../../../src/content-script/api/private/addressRequests/rejectAddressRequest'
+import { AddressRequestsRepository } from '../../../../src/content-script/repository/AddressRequestsRepository'
+import { MemoryStorageAdapter } from '../../../../src/content-script/storage/memoryStorageAdapter'
+import { AddressRequestType } from '../../../../src/types/enums/AddressRequestType'
+import { AddressRequestStatus } from '../../../../src/types/enums/AddressRequestStatus'
+import { CoreAddressChain } from '../../../../src/types/enums/CoreAddressChain'
+import { deriveCoreAddressesFromXpub } from '../../../../src/utils/coreAddresses'
+import { addressRequestId } from '../../../../src/utils/addressRequest'
+
+jest.mock('../../../../src/utils/coreAddresses', () => ({
+  ...jest.requireActual('../../../../src/utils/coreAddresses'),
+  deriveCoreAddressesFromXpub: jest.fn()
+}))
+
+const deriveMock = deriveCoreAddressesFromXpub as jest.MockedFunction<typeof deriveCoreAddressesFromXpub>
+
+const ORIGIN = 'https://swap.example.com'
+const XPUB = 'tpubAccountXpub'
+const FRESH = 'yFreshReceiveAddress'
+
+const funded = (address: string, balanceDuffs: bigint, chain: CoreAddressChain, index: number): any =>
+  ({ address, balanceDuffs, chain, index })
+
+// The screen decides nothing on its own: what it may offer is computed here,
+// and an approval is checked against the same list before a website gets it.
+describe('an address a website asked the user for', () => {
+  let storage: MemoryStorageAdapter
+  let repository: AddressRequestsRepository
+  let walletRepository: any
+  let coreExplorer: any
+  let coreUtxos: any
+  let sdk: any
+  let get: GetAddressRequestHandler
+  let approve: ApproveAddressRequestHandler
+  let reject: RejectAddressRequestHandler
+
+  const event = (payload: object): any => ({
+    context: 'dash-extension', id: 'id', type: 'request', method: 'TEST', payload
+  })
+
+  const queue = async (type: AddressRequestType): Promise<string> => {
+    const id = addressRequestId(ORIGIN, type)
+
+    await repository.create(id, ORIGIN, type)
+
+    return id
+  }
+
+  beforeEach(async () => {
+    jest.clearAllMocks()
+
+    storage = new MemoryStorageAdapter()
+
+    await storage.set('network', 'testnet')
+    await storage.set('currentWalletId', 'wallet1')
+    // The in-memory adapter keeps one cache for every instance, so a record
+    // left by the previous test would be found by this one.
+    await storage.remove('addressRequests_testnet_wallet1')
+
+    repository = new AddressRequestsRepository(storage)
+
+    walletRepository = {
+      getCurrent: jest.fn(async () => ({ walletId: 'wallet1', type: 'seedphrase', network: 'testnet' })),
+      getCoreAccountXpub: jest.fn(async () => XPUB)
+    }
+
+    coreExplorer = {
+      getXpubSummary: jest.fn(async () => ({ nextUnused: { receiving: 3, change: 1 } }))
+    }
+
+    coreUtxos = {
+      fundedAddresses: jest.fn(async () => [
+        funded('yRich', 500_000n, CoreAddressChain.receiving, 0),
+        funded('yPoor', 10_000n, CoreAddressChain.receiving, 1),
+        funded('yChange', 900_000n, CoreAddressChain.change, 0)
+      ])
+    }
+
+    sdk = {}
+
+    deriveMock.mockReturnValue([
+      { address: FRESH, derivationPath: "m/44'/1'/0'/0/3", index: 3, chain: CoreAddressChain.receiving }
+    ])
+
+    get = new GetAddressRequestHandler(repository, walletRepository, coreExplorer, coreUtxos, sdk)
+    approve = new ApproveAddressRequestHandler(repository, walletRepository, coreExplorer, coreUtxos, sdk)
+    reject = new RejectAddressRequestHandler(repository)
+  })
+
+  describe('a receive request', () => {
+    it('offers the one address that has not been paid to yet', async () => {
+      const id = await queue(AddressRequestType.receive)
+
+      const { request, candidates } = await get.handle(event({ id }))
+
+      expect(request.status).toBe(AddressRequestStatus.pending)
+      expect(candidates).toEqual([{ address: FRESH, balanceDuffs: '0' }])
+      expect(coreUtxos.fundedAddresses).not.toHaveBeenCalled()
+    })
+
+    it('grants that address and nothing else', async () => {
+      const id = await queue(AddressRequestType.receive)
+
+      const request = await approve.handle(event({ id, addresses: [FRESH] }))
+
+      expect(request.status).toBe(AddressRequestStatus.approved)
+      expect(request.addresses).toEqual([FRESH])
+    })
+
+    it('refuses to grant more than one address', async () => {
+      const id = await queue(AddressRequestType.receive)
+
+      await expect(approve.handle(event({ id, addresses: [FRESH, 'yRich'] })))
+        .rejects.toThrow('A receive request grants exactly one address')
+    })
+  })
+
+  describe('a send request', () => {
+    it('offers the addresses holding coins, largest first', async () => {
+      const id = await queue(AddressRequestType.send)
+
+      const { candidates } = await get.handle(event({ id }))
+
+      expect(candidates).toEqual([
+        { address: 'yRich', balanceDuffs: '500000' },
+        { address: 'yPoor', balanceDuffs: '10000' }
+      ])
+    })
+
+    it('never offers a change address', async () => {
+      const id = await queue(AddressRequestType.send)
+
+      const { candidates } = await get.handle(event({ id }))
+
+      expect(candidates?.map(candidate => candidate.address)).not.toContain('yChange')
+    })
+
+    it('grants every address the user picked', async () => {
+      const id = await queue(AddressRequestType.send)
+
+      const request = await approve.handle(event({ id, addresses: ['yRich', 'yPoor'] }))
+
+      expect(request.addresses).toEqual(['yRich', 'yPoor'])
+    })
+
+    it('refuses an address the wallet does not offer, however the screen asked', async () => {
+      const id = await queue(AddressRequestType.send)
+
+      await expect(approve.handle(event({ id, addresses: ['yChange'] })))
+        .rejects.toThrow('Address yChange is not one this wallet offers for a send request')
+    })
+
+    it('leaves nothing pending when the approval is refused', async () => {
+      const id = await queue(AddressRequestType.send)
+
+      await expect(approve.handle(event({ id, addresses: ['yEvil'] }))).rejects.toThrow()
+
+      const stored = await repository.getById(id)
+
+      expect(stored?.status).toBe(AddressRequestStatus.error)
+      expect(stored?.addresses).toBeNull()
+    })
+  })
+
+  describe('whatever the kind', () => {
+    it('tells the screen why there is nothing to approve', async () => {
+      const id = await queue(AddressRequestType.send)
+
+      walletRepository.getCoreAccountXpub.mockResolvedValue(null)
+
+      const { request, candidates } = await get.handle(event({ id }))
+
+      expect(candidates).toBeNull()
+      expect(request.error).toContain('Core xpub is not initialized')
+    })
+
+    it('answers the website with a rejection rather than silence', async () => {
+      const id = await queue(AddressRequestType.send)
+
+      const request = await reject.handle(event({ id }))
+
+      expect(request.status).toBe(AddressRequestStatus.rejected)
+      expect(request.addresses).toBeNull()
+    })
+
+    it('decides once: a second answer is refused', async () => {
+      const id = await queue(AddressRequestType.send)
+
+      await approve.handle(event({ id, addresses: ['yRich'] }))
+
+      await expect(approve.handle(event({ id, addresses: ['yPoor'] })))
+        .rejects.toThrow(`Address request ${id} is already approved`)
+      await expect(reject.handle(event({ id })))
+        .rejects.toThrow(`Address request ${id} is already approved`)
+    })
+
+    it('does not answer for a request it has never seen', async () => {
+      await expect(get.handle(event({ id: 'nope' }))).rejects.toThrow('Address request nope not found')
+    })
+  })
+})
