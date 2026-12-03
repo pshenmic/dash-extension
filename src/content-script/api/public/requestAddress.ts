@@ -9,10 +9,7 @@ import { addressRequestId } from '../../../utils/addressRequest'
 /**
  * Queues a website's ask for an address of this wallet.
  *
- * Connecting says nothing about addresses: a website that needs one asks for it
- * here, when it needs it, and the user decides then. That keeps the question
- * specific - this origin, this kind, these coins - and leaves nothing for the
- * website to hold that can go stale.
+ * A connected website asks separately for addresses when it needs them.
  *
  * `receive` is an address to be paid, the one a refund or a payout goes to.
  * `send` names coins the website may spend: the user picks them from their own

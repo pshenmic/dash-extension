@@ -165,7 +165,9 @@ signed.signedHash // signed transaction hash
 requestAddress (type: 'receive' | 'send'): Promise<string[]>
 ```
 
-Asks the user for an address of their wallet. Connecting grants none: a website that needs one asks here, when it needs it, and the user decides then.
+Asks the user to share wallet addresses for a specific purpose after connecting. This request has its own approval, separate from the receiving addresses returned by `connect()`.
+
+The backend is available in this branch. Browser approval requires the `#/request-address/:id` screen, which is still pending.
 
 | `type` | What the user is asked | What you get |
 |---|---|---|
@@ -220,6 +222,7 @@ The payload's `url` must exactly equal the calling page's origin.
   status: 'pending' | 'approved' | 'rejected' | 'error'
   identities: IdentityInfo[] // empty until approved
   currentIdentity: string | null
+  addresses: string[] // granted Core receiving addresses, empty until approved
   network: string | null // null until approved
 }
 ```
