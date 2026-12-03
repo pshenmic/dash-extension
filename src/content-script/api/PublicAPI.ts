@@ -6,6 +6,8 @@ import { MessagingMethods } from '../../types/enums/MessagingMethods'
 import { PublicAPIHandler } from './PublicAPIHandler'
 import { ConnectAppHandler } from './public/connectApp'
 import { RequestStateTransitionApprovalHandler } from './public/requestStateTransitionApproval'
+import { RequestAddressHandler } from './public/requestAddress'
+import { AddressRequestsRepository } from '../repository/AddressRequestsRepository'
 import { IdentitiesRepository } from '../repository/IdentitiesRepository'
 import { WalletRepository } from '../repository/WalletRepository'
 import { StateTransitionsRepository } from '../repository/StateTransitionsRepository'
@@ -33,6 +35,7 @@ export class PublicAPI {
   identitiesRepository: IdentitiesRepository
   walletRepository: WalletRepository
   stateTransitionsRepository: StateTransitionsRepository
+  addressRequestsRepository: AddressRequestsRepository
 
   handlers: {
     [key: string]: PublicAPIHandler
@@ -48,10 +51,12 @@ export class PublicAPI {
     this.identitiesRepository = identitiesRepository
     this.walletRepository = new WalletRepository(storageAdapter, identitiesRepository)
     this.stateTransitionsRepository = new StateTransitionsRepository(storageAdapter)
+    this.addressRequestsRepository = new AddressRequestsRepository(storageAdapter)
 
     this.handlers = {
       [MessagingMethods.CONNECT_APP]: new ConnectAppHandler(appConnectRepository, identitiesRepository, this.walletRepository, storageAdapter),
-      [MessagingMethods.REQUEST_STATE_TRANSITION_APPROVAL]: new RequestStateTransitionApprovalHandler(this.stateTransitionsRepository, inspectStateTransition)
+      [MessagingMethods.REQUEST_STATE_TRANSITION_APPROVAL]: new RequestStateTransitionApprovalHandler(this.stateTransitionsRepository, inspectStateTransition),
+      [MessagingMethods.REQUEST_ADDRESS]: new RequestAddressHandler(this.addressRequestsRepository)
     }
   }
 
