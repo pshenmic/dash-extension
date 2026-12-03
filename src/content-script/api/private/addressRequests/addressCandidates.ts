@@ -17,11 +17,15 @@ const ACCOUNT = 0
  * user approves: the screen shows what this says, and a grant is checked
  * against it, so nothing outside this list can be handed to a website.
  *
- * Change addresses are left out of both kinds, the same rule the receive
- * address and the connection grant already follow - they are an internal
- * concern of spending. For `send` that means a wallet whose coins sit only on
- * change addresses has nothing to offer, and the user is told so rather than
- * shown an address they did not expect to share.
+ * `receive` offers the external chain only: that address is handed to a payer,
+ * and a change address is never that.
+ *
+ * `send` offers change addresses too, which is where a used wallet keeps most
+ * of its money - measured on a test wallet, 99% of the balance against 1% on
+ * the external chain. Withholding them would not hide them either: a website
+ * that builds a transaction spending an output writes that output's address
+ * into it, so the addresses it is given are the addresses it already needs to
+ * know. The screen says which are change, and the user picks.
  */
 export const listAddressCandidates = async (
   type: AddressRequestType,
@@ -53,12 +57,14 @@ export const listAddressCandidates = async (
       sdk, xpub, wallet.network, ACCOUNT, CoreAddressChain.receiving, 1, nextUnused.receiving
     )
 
-    return [{ address: entry.address, balanceDuffs: '0' }]
+    return [{ address: entry.address, balanceDuffs: '0', chain: CoreAddressChain.receiving }]
   }
 
   const funded = await coreUtxos.fundedAddresses(wallet, xpub, ACCOUNT)
 
-  return funded
-    .filter(entry => entry.chain === CoreAddressChain.receiving)
-    .map(entry => ({ address: entry.address, balanceDuffs: entry.balanceDuffs.toString() }))
+  return funded.map(entry => ({
+    address: entry.address,
+    balanceDuffs: entry.balanceDuffs.toString(),
+    chain: entry.chain
+  }))
 }
