@@ -75,6 +75,8 @@ describe('an address a website asked the user for', () => {
     }
 
     coreUtxos = {
+      // As the service returns them: already sorted, change among the rest. The
+      // handler must pass that order through rather than make its own.
       fundedAddresses: jest.fn(async () => [
         funded('yRich', 500_000n, CoreAddressChain.receiving, 0),
         funded('yPoor', 10_000n, CoreAddressChain.receiving, 1),
@@ -100,7 +102,7 @@ describe('an address a website asked the user for', () => {
       const { request, candidates } = await get.handle(event({ id }))
 
       expect(request.status).toBe(AddressRequestStatus.pending)
-      expect(candidates).toEqual([{ address: FRESH, balanceDuffs: '0' }])
+      expect(candidates).toEqual([{ address: FRESH, balanceDuffs: '0', chain: CoreAddressChain.receiving }])
       expect(coreUtxos.fundedAddresses).not.toHaveBeenCalled()
     })
 
@@ -128,17 +130,31 @@ describe('an address a website asked the user for', () => {
       const { candidates } = await get.handle(event({ id }))
 
       expect(candidates).toEqual([
-        { address: 'yRich', balanceDuffs: '500000' },
-        { address: 'yPoor', balanceDuffs: '10000' }
+        { address: 'yRich', balanceDuffs: '500000', chain: CoreAddressChain.receiving },
+        { address: 'yPoor', balanceDuffs: '10000', chain: CoreAddressChain.receiving },
+        { address: 'yChange', balanceDuffs: '900000', chain: CoreAddressChain.change }
       ])
     })
 
-    it('never offers a change address', async () => {
+    // Where a used wallet keeps most of its money, and a website that builds a
+    // transaction spending it would read the address off that transaction
+    // anyway. The screen says which they are; the user decides.
+    it('offers change addresses too, saying which they are', async () => {
       const id = await queue(AddressRequestType.send)
 
       const { candidates } = await get.handle(event({ id }))
+      const change = candidates?.filter(candidate => candidate.chain === CoreAddressChain.change)
 
-      expect(candidates?.map(candidate => candidate.address)).not.toContain('yChange')
+      expect(change?.map(candidate => candidate.address)).toEqual(['yChange'])
+    })
+
+    it('grants a change address the user picked', async () => {
+      const id = await queue(AddressRequestType.send)
+
+      const request = await approve.handle(event({ id, addresses: ['yChange'] }))
+
+      expect(request.status).toBe(AddressRequestStatus.approved)
+      expect(request.addresses).toEqual(['yChange'])
     })
 
     it('grants every address the user picked', async () => {
@@ -152,8 +168,8 @@ describe('an address a website asked the user for', () => {
     it('refuses an address the wallet does not offer, however the screen asked', async () => {
       const id = await queue(AddressRequestType.send)
 
-      await expect(approve.handle(event({ id, addresses: ['yChange'] })))
-        .rejects.toThrow('Address yChange is not one this wallet offers for a send request')
+      await expect(approve.handle(event({ id, addresses: ['yStranger'] })))
+        .rejects.toThrow('Address yStranger is not one this wallet offers for a send request')
     })
 
     it('leaves nothing pending when the approval is refused', async () => {

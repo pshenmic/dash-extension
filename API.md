@@ -82,13 +82,13 @@ Asks the user for an address of their wallet. Connecting grants none: a website 
 | `type` | What the user is asked | What you get |
 |---|---|---|
 | `receive` | one address to be paid, the first that has not been paid to yet | an array of one address |
-| `send` | which of their addresses this website may spend from, listed largest balance first | the addresses they picked, in the order they were offered |
+| `send` | which of their addresses this website may spend from, listed largest balance first, change included and marked as such | the addresses they picked, in the order they were offered |
 
 **Resolves** with the addresses that were granted, and nothing else. No balance crosses this boundary: the figures that help the user choose stay on the approval screen. Read the outputs of a granted address from a block explorer, the same way a Bitcoin site works with a PSBT.
 
 A `send` grant is what you build a transaction from, for the wallet to sign. If the wallet is to pay instead, you do not need an address at all - it picks the outputs itself.
 
-Change addresses are never offered, for either type. Send the change of a transaction you build back to one of the addresses you were granted.
+`receive` never offers a change address: that address is handed to a payer, and change is not for that. `send` does offer them, because that is where a used wallet keeps most of its money, and because a transaction you build spending an output carries that output's address anyway. Send the change of a transaction you build back to one of the addresses you were granted.
 
 **Rejects** with:
 
@@ -217,7 +217,7 @@ The approval screen a `REQUEST_ADDRESS` opens uses three of them:
 
 | Method | Payload | Answers |
 |---|---|---|
-| `GET_ADDRESS_REQUEST` | `{ id }` | the request, and `candidates`: the addresses it may be granted, each with `balanceDuffs`. `candidates` is `null` when they cannot be read, and `request.error` says why |
+| `GET_ADDRESS_REQUEST` | `{ id }` | the request, and `candidates`: the addresses it may be granted, each with `balanceDuffs` and its `chain` (`receiving` or `change`, for the screen to label). `candidates` is `null` when they cannot be read, and `request.error` says why |
 | `APPROVE_ADDRESS_REQUEST` | `{ id, addresses }` | the granted request. The addresses are checked against the candidates again here, so one the wallet would not offer is refused however the screen asked. A `receive` request grants exactly one |
 | `REJECT_ADDRESS_REQUEST` | `{ id }` | the rejected request |
 

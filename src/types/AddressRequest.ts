@@ -1,5 +1,6 @@
 import { AddressRequestStatus } from './enums/AddressRequestStatus'
 import { AddressRequestType } from './enums/AddressRequestType'
+import { CoreAddressChain } from './enums/CoreAddressChain'
 
 /**
  * A website's ask for an address of this wallet, and what came of it.
@@ -23,9 +24,11 @@ export interface AddressRequest {
  *
  * The balance is for the user's eyes, so they can see which coins they are
  * about to expose. It never leaves the extension: only the addresses the user
- * picks are handed to the website.
+ * picks are handed to the website. `chain` is there so the screen can say which
+ * of them are change, which is most of a used wallet's money.
  */
 export interface AddressRequestCandidate {
   address: string
   balanceDuffs: string
+  chain: CoreAddressChain
 }
