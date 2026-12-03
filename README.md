@@ -44,7 +44,7 @@
 | 🪪 **Identities** | Register, top up and import identities, including masternode identities. Manage public keys and register usernames. |
 | 💸 **Transfers** | Move funds between Core, Platform addresses, identities and the shielded pool. Send credits and tokens. |
 | 🛡️ **Shielded transfers** | Keep balances and payments private with the shielded pool. |
-| 🌐 **dApp permissions** | Approve websites and choose which identities and Core receiving addresses to share. |
+| 🌐 **dApp permissions** | Approve websites and choose which identities and Core addresses to share. |
 | 🔍 **Readable approvals** | See the decoded transaction, including its type, contract and data, before you sign. |
 | 🧪 **Mainnet and testnet** | Switch networks and keep several wallets. |
 

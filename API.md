@@ -34,12 +34,10 @@ Asks to connect the current origin. Opens an approval popup if the origin has no
 
 `currentIdentity` is the wallet's current identity if the site was granted it, otherwise the first granted identity.
 
-`addresses` are the wallet's Core (L1) addresses the user granted this origin, to be paid on or refunded on. The grant is made when the connection is approved and covers the wallet's receiving addresses by default; the user can narrow it or take it back from the extension's connected sites screen, so read it from `connect()` rather than caching it. Change addresses are never granted. It is empty while the connection is pending, and also for a wallet whose Core addresses are not initialized yet.
+`addresses` contains any Core receiving addresses already granted to the origin. The Connection Request screen approves new connections without sharing addresses, and works with wallets that have no Platform identities. Use [`requestAddress()`](#signerrequestaddress) to ask for addresses as needed. The user can still manage saved grants in Connected Websites.
 
 ```js
-const { addresses } = await signer.connect()
-
-const refundAddress = addresses[0] // where the site may send DASH back
+const { identities, currentIdentity } = await signer.connect()
 ```
 
 **Rejects** with `App connection was rejected` if the user rejects or closes the popup, or with a timeout error after 3 minutes.
@@ -165,9 +163,7 @@ signed.signedHash // signed transaction hash
 requestAddress (type: 'receive' | 'send'): Promise<string[]>
 ```
 
-Asks the user to share wallet addresses for a specific purpose after connecting. This request has its own approval, separate from the receiving addresses returned by `connect()`.
-
-The backend is available in this branch. Browser approval requires the `#/request-address/:id` screen, which is still pending.
+Asks the user to share wallet addresses for a specific purpose after connecting. The approval is separate from the receiving addresses returned by `connect()`. For the current wallet and network, the extension reuses the last decision for the same origin and request type for three minutes.
 
 | `type` | What the user is asked | What you get |
 |---|---|---|

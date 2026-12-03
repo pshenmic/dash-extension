@@ -3,6 +3,7 @@ import { Badge, Button, Text } from 'dash-ui-kit/react'
 import { Banner } from '../../components/cards'
 import { PasswordField } from '../../components/forms'
 import { TitleBlock } from '../../components/layout/TitleBlock'
+import { WebsiteRequestHero } from '../../components/websites/WebsiteRequestHero'
 
 const statusTextClasses = {
   blue: 'text-blue-800',
@@ -20,6 +21,9 @@ export interface ApprovalStatus {
 interface ApprovalPanelProps {
   title: string
   showLogo?: boolean
+  websiteHero?: boolean
+  fitDetails?: boolean
+  description?: React.ReactNode
   origin?: string
   notice?: string | null
   status?: ApprovalStatus
@@ -37,7 +41,7 @@ interface ApprovalPanelProps {
 }
 
 export function ApprovalPanel ({
-  title, showLogo, origin, notice, status, centerStatus, children, centeredContent, approve, approveLabel = 'Approve',
+  title, showLogo, websiteHero, fitDetails = false, description, origin, notice, status, centerStatus, children, centeredContent, approve, approveLabel = 'Approve',
   approvingLabel = 'Approving…', approvalDisabled = false, needsPassword = true, cancel, cancelLabel = 'Cancel', refresh
 }: ApprovalPanelProps): React.JSX.Element {
   const [password, setPassword] = useState('')
@@ -48,6 +52,7 @@ export function ApprovalPanel ({
   const canApprove = approve != null && !approvalDisabled && (!needsPassword || password.length > 0)
   const statusHidden = status == null || status.visuallyHidden === true
   const statusCentered = centerStatus === true && !statusHidden
+  const pinFooter = websiteHero === true || fitDetails
 
   const run = async (type: NonNullable<typeof action>, execute: () => Promise<void>): Promise<void> => {
     if (busyRef.current) return
@@ -72,16 +77,24 @@ export function ApprovalPanel ({
     if (canApprove) void run('approve', async () => { await approve(password) })
   }
 
-  return (
-    <form className='screen-content website-approval-form min-w-0 shrink-0 gap-3' onSubmit={submit} aria-busy={busy}>
-      <div className='flex flex-col gap-1'>
-        <TitleBlock variant='screen' title={title} showLogo={showLogo} logoSize='2rem' />
-        {origin != null && <Text size='sm' className='[overflow-wrap:anywhere]' dim>Requested by {origin}</Text>}
-      </div>
+  const content = (
+    <>
+      {websiteHero === true
+        ? (
+          <div className='shrink-0'>
+            <WebsiteRequestHero title={title} url={origin} description={description} compactOnShortViewport={fitDetails} />
+          </div>
+          )
+        : (
+          <div className='flex flex-col gap-1'>
+            <TitleBlock variant='screen' title={title} showLogo={showLogo} logoSize='2rem' />
+            {origin != null && <Text size='sm' className='[overflow-wrap:anywhere]' dim>Requested by {origin}</Text>}
+          </div>
+          )}
 
       {children != null && (
-        <fieldset disabled={busy} className='min-w-0'>
-          <div className='flex flex-col gap-2'>{children}</div>
+        <fieldset disabled={busy} className={`min-w-0 ${fitDetails ? 'flex min-h-[8.5rem] flex-col' : ''}`}>
+          <div className={`flex flex-col gap-2 ${fitDetails ? 'min-h-0' : ''}`}>{children}</div>
         </fieldset>
       )}
 
@@ -102,7 +115,18 @@ export function ApprovalPanel ({
       {centeredContent != null && (
         <div className='flex min-w-0 grow flex-col justify-center gap-2'>{centeredContent}</div>
       )}
+    </>
+  )
 
+  return (
+    <form
+      className={`screen-content website-approval-form min-w-0 ${fitDetails ? 'gap-2' : 'gap-3'} ${pinFooter ? 'min-h-0 flex-1' : 'shrink-0'}`}
+      onSubmit={submit}
+      aria-busy={busy}
+    >
+      {pinFooter && !fitDetails
+        ? <div className='flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto [&>*]:shrink-0'>{content}</div>
+        : content}
       <div className='mt-auto flex shrink-0 flex-col gap-3'>
         {approve != null && needsPassword && !approvalDisabled && (
           <fieldset disabled={busy} className='min-w-0 shrink-0'>

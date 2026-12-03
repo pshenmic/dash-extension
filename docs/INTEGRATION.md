@@ -139,13 +139,13 @@ const connection = {
   identities: [
     { identifier: 'Aa1ZUSjKsQDNJTV53NYs7PtaxKjCxdegZrqeywFy5y4M', type: 'regular', proTxHash: null }
   ],
-  addresses: ['yLQmwB9hninHD8Ceh2UAqLFWCzirppNLik']
+  addresses: []
 }
 ```
 
-`identities` contains the objects the user shared, with type `regular`, `masternode` or `voting`. `currentIdentity` is the wallet's current identity if shared, or the first shared identity. `addresses` contains shared Core receiving addresses. Change addresses are never included.
+`identities` contains the objects the user shared, with type `regular`, `masternode` or `voting`. `currentIdentity` is the wallet's current identity if shared, or the first shared identity. `addresses` contains any saved grants for Core receiving addresses.
 
-The first approval requires the user to share at least one identity or Core receiving address. The user can change either grant in Connected Websites. Call `connect()` again when you need the current grants. An approved connection can return `{ currentIdentity: null, identities: [], addresses: [] }` if the user clears both grants. Disconnecting the site removes the approval and the next connection opens the approval popup again.
+Users can connect without sharing a Platform identity. The Connection Request screen lets users choose identities, and Core addresses are requested in [a separate approval](#request-a-core-address). The user can manage saved grants in Connected Websites. Disconnecting the site removes the approval and the next connection opens the approval popup again.
 
 Address grants control which receiving addresses `connect()` exposes. Clearing those grants leaves the origin approved. Balance reads still cover the whole Core account, and signing and payment requests still have their own confirmation and wallet checks.
 
@@ -187,6 +187,17 @@ Call `signer.connect()` before using these methods. Core balance reads, signatur
 
 **Amounts use duffs.** One DASH is 100,000,000 duffs. The extension exchanges amounts as integer strings. Use `BigInt` locally for arithmetic and convert back with `.toString()` before sending an amount. Keep `Number` out of amount calculations to preserve precision.
 
+### Request a Core address
+
+Start each address request from its own user action after connecting. Wait for it to finish before opening another.
+
+```js
+const [receivingAddress] = await signer.requestAddress('receive')
+const sendingAddresses = await signer.requestAddress('send')
+```
+
+`receive` offers one address for a payout or refund. `send` lets the user choose addresses with spendable funds for your site to build a transaction from. A pending request opens an approval window and resolves with the addresses the user shares. Repeating the same type for the same site, wallet and network within three minutes of a decision reuses that decision.
+
 ### Read the wallet balance
 
 ```js
@@ -199,7 +210,7 @@ The result contains the wallet's whole Core account balance in duffs and the act
 
 ### Sign a message
 
-Connect in a separate user action first. On a Sign click, this example uses one of the shared Core addresses from that connection and a fresh challenge from your server. Include your site and the purpose in the message. The message must be non-empty and at most 4096 characters long, measured by JavaScript's `length`. The signing method checks that the address belongs to the wallet and prompts for approval of a new request.
+Connect in a separate user action first. Use an address already shared by the wallet, or ask for a Core receiving address in a separate action. On a Sign click, use that address and a fresh challenge from your server. Include your site and the purpose in the message. The message must be non-empty and at most 4096 characters long, measured by JavaScript's `length`. The signing method checks that the address belongs to the wallet and prompts for approval of a new request.
 
 ```js
 async function signChallenge (challenge, address) {
@@ -386,6 +397,7 @@ interface SignedStateTransitionData {
 
 interface ExtensionSigner {
   connect: () => Promise<WalletInfo>
+  requestAddress: (type: 'receive' | 'send') => Promise<string[]>
   signAndBroadcast: (stateTransition: string) => Promise<SignedStateTransitionData>
   getBalance: () => Promise<{ balance: string, network: string }>
   signMessage: (message: string, address: string) => Promise<{ signature: string, address: string }>
@@ -431,9 +443,9 @@ declare global {
 ### Test a Core integration
 
 1. Load a build with the L1 APIs and approval screens. Switch to **Testnet**, use a seed phrase wallet with a funded Core balance, and open the dApp on `http://localhost`.
-2. Connect and approve. Clear both grants in Connected Websites, then call `connect()` again. Expect empty lists and no popup.
-3. Disconnect the site. The next connection should prompt for approval. Approve it with at least one Core receiving address shared.
-4. Read the balance and verify the network. Sign a message with a shared Core address and verify the signature. Approve an unsigned transaction built with a wallet UTXO and check the returned `signedHex` and `txid`.
+2. Connect and approve with a Core-only wallet. Expect no addresses in the first connection response. Call `connect()` again and verify that approval is restored without a popup.
+3. Ask for a receiving address and approve it. Ask for sending addresses and select the ones to spend from. Check that the site receives exactly what was shared. Disconnect the site in Connected Websites and verify that connecting prompts again.
+4. Read the balance and verify the network. Sign a message with a shared Core address and verify the signature. Approve an unsigned transaction built with a UTXO from one of the shared sending addresses and check the returned `signedHex` and `txid`.
 5. Reject a payment request. Then send a small Testnet payment to a Core address you control and look up the returned transaction ID in a Testnet Core explorer.
 
 ## Using your own SDK

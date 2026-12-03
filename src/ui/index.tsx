@@ -20,6 +20,7 @@ const LoginState = React.lazy(async () => await import('./states/login/LoginStat
 const CreateWalletState = React.lazy(async () => await import('./states/wallet/CreateWalletState'))
 const ApproveTransactionState = React.lazy(async () => await import('./states/approveTransaction/ApproveTransactionState'))
 const AppConnectState = React.lazy(async () => await import('./states/appConnect/AppConnectState'))
+const AddressRequestScreen = React.lazy(async () => await import('./states/websiteApproval/AddressRequestScreen'))
 const MessageSignatureScreen = React.lazy(async () => await import('./states/websiteApproval/MessageSignatureScreen'))
 const CoreTransactionSignatureScreen = React.lazy(async () => await import('./states/websiteApproval/CoreTransactionSignatureScreen'))
 const PaymentApprovalScreen = React.lazy(async () => await import('./states/websiteApproval/PaymentApprovalScreen'))
@@ -216,15 +217,8 @@ const App: React.FC = function () {
             }
           }
         },
-        {
-          path: '/connect/:id',
-          element: <PageWithHeader><Suspense fallback={<ScreenLoader />}><AppConnectState /></Suspense></PageWithHeader>,
-          handle: {
-            headerProps: {
-              variant: 'transaction'
-            }
-          }
-        },
+        websiteApprovalRoute('/connect/:id', AppConnectState),
+        websiteApprovalRoute('/request-address/:id', AddressRequestScreen),
         websiteApprovalRoute('/sign-message/:id', MessageSignatureScreen),
         websiteApprovalRoute('/sign-transaction/:id', CoreTransactionSignatureScreen),
         websiteApprovalRoute('/payment/:id', PaymentApprovalScreen),

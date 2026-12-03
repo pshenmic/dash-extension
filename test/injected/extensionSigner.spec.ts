@@ -1,4 +1,6 @@
 import { ExtensionSigner } from '../../src/injected/ExtensionSigner'
+import { PublicAPIClient } from '../../src/types'
+import { MessageSignatureStatus } from '../../src/types/enums/MessageSignatureStatus'
 import { popupWindow } from '../../src/utils/browser'
 
 jest.mock('../../src/utils/browser', () => ({
@@ -78,5 +80,52 @@ describe('ExtensionSigner.signAndBroadcast', () => {
     await signer.signAndBroadcast('01'.repeat(32))
 
     expect(client.requestTransactionApproval).toHaveBeenCalledWith(Buffer.from('01'.repeat(32), 'hex').toString('base64'))
+  })
+})
+
+describe('ExtensionSigner.signMessage', () => {
+  const pending = {
+    redirectUrl: 'chrome-extension://id/index.html#/sign-message/x',
+    request: {
+      id: 'x',
+      origin: 'https://example.test',
+      message: 'Message to sign',
+      address: 'yExample',
+      status: MessageSignatureStatus.pending,
+      signature: null,
+      error: null
+    }
+  }
+
+  const client = new PublicAPIClient()
+  const signer = new ExtensionSigner(client)
+  const readSignature = jest.spyOn(client, 'requestMessageSignature')
+
+  beforeEach(() => {
+    const popup = { closed: false }
+    popupWindowMock.mockReturnValue(popup as Window)
+    readSignature.mockReset()
+    readSignature.mockResolvedValueOnce(pending).mockImplementationOnce(async () => {
+      popup.closed = true
+      return pending
+    })
+  })
+
+  it('returns the signature when a stale pending response arrives after the popup closes', async () => {
+    readSignature.mockResolvedValueOnce({
+      ...pending,
+      request: { ...pending.request, status: MessageSignatureStatus.approved, signature: 'c2lnbmVk' }
+    })
+
+    await expect(signer.signMessage(pending.request.message, pending.request.address))
+      .resolves.toEqual({ signature: 'c2lnbmVk', address: pending.request.address })
+  })
+
+  it('rejects a closed popup whose request is still pending', async () => {
+    readSignature.mockResolvedValueOnce(pending)
+
+    await expect(signer.signMessage(pending.request.message, pending.request.address))
+      .rejects.toThrow('Message signing was rejected')
+    expect(readSignature).toHaveBeenCalledTimes(3)
   })
 })

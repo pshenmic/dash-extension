@@ -2,6 +2,7 @@ import React from 'react'
 import { Identifier, Text } from 'dash-ui-kit/react'
 import type { MessageSignature } from '../../../types/MessageSignature'
 import type { PrivateAPIClient } from '../../../types'
+import { MessageSignatureStatus } from '../../../types/enums/MessageSignatureStatus'
 import { useExtensionAPI } from '../../hooks'
 import { SummaryRow } from '../../components/cards'
 import ScreenLoader from '../../components/layout/screens/ScreenLoader'
@@ -26,7 +27,11 @@ export default function MessageSignatureScreen ({ id }: ApprovalScreenProps): Re
       title={title}
       showLogo
       request={data}
-      approve={async password => { setData(await api.approveMessageSignature(id, password)) }}
+      approve={async password => {
+        const signed = await api.approveMessageSignature(id, password)
+        setData(signed)
+        if (signed.status === MessageSignatureStatus.approved && signed.signature != null) window.close()
+      }}
       cancel={async () => { setData(await api.rejectMessageSignature(id)) }}
       refresh={refresh}
     >

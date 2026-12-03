@@ -98,10 +98,12 @@ export class ExtensionSigner {
 
       response = await this.publicAPIClient.requestMessageSignature(message, address)
 
-      // Checked after the poll so an approval that landed in the same tick
-      // resolves through the normal path first.
+      // A poll started before the popup closed can still report pending after approval.
       if (response.request.status === 'pending' && popupRef?.closed === true) {
-        throw new Error('Message signing was rejected')
+        response = await this.publicAPIClient.requestMessageSignature(message, address)
+        if (response.request.status === 'pending') {
+          throw new Error('Message signing was rejected')
+        }
       }
     }
 
