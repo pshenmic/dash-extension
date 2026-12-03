@@ -159,6 +159,36 @@ signed.signedHash // signed transaction hash
 - `The extension approved the transition but did not report what it signed` if the approval carries no signed transition.
 - `Failed to receive state transition signing approval due timeout` after 3 minutes without a decision.
 
+## `signer.requestAddress()`
+
+```ts
+requestAddress (type: 'receive' | 'send'): Promise<string[]>
+```
+
+Asks the user for an address of their wallet. Connecting grants none: a website that needs one asks here, when it needs it, and the user decides then.
+
+| `type` | What the user is asked | What you get |
+|---|---|---|
+| `receive` | one address to be paid, the first that has not been paid to yet | an array of one address |
+| `send` | which of their addresses this website may spend from, listed largest balance first, change included and marked as such | the addresses they picked, in the order they were offered |
+
+**Resolves** with the addresses that were granted, and nothing else. No balance crosses this boundary: the figures that help the user choose stay on the approval screen. Read the outputs of a granted address from a block explorer, the same way a Bitcoin site works with a PSBT.
+
+A `send` grant is what you build a transaction from, for the wallet to sign. If the wallet is to pay instead, you do not need an address at all - it picks the outputs itself.
+
+`receive` never offers a change address: that address is handed to a payer, and change is not for that. `send` does offer them, because that is where a used wallet keeps most of its money, and because a transaction you build spending an output carries that output's address anyway. Send the change of a transaction you build back to one of the addresses you were granted.
+
+**Rejects** with:
+
+- `The address request was rejected` if the user says no or closes the window.
+- `Failed to receive an address due timeout` after 3 minutes without a decision.
+- whatever went wrong inside the extension, such as `Core xpub is not initialized...` for a wallet that has not derived its Core account yet.
+
+```js
+const [refundAddress] = await signer.requestAddress('receive')
+const sources = await signer.requestAddress('send')
+```
+
 ## Message protocol
 
 The signer talks to the extension's content script through `window.postMessage`. You only need this level if you aren't using the signer.
@@ -225,6 +255,30 @@ Repeating a request with the same transition returns its current status, which i
 
 A transition is accepted only when it deserializes, its owner is granted to the calling origin, it is not already signed, and it fits `MAX_STATE_TRANSITION_SIZE_BASE64` (512 KiB of base64). The extension keeps a bounded number of them per wallet and forgets pending entries after an hour and resolved ones after a day.
 
+### `REQUEST_ADDRESS`
+
+```ts
+// Request payload
+{ type: 'receive' | 'send' }
+
+// Response payload
+{
+  redirectUrl: string // the approval page to open
+  request: {
+    id: string
+    origin: string // the calling origin, shown on the approval screen
+    type: 'receive' | 'send'
+    status: 'pending' | 'approved' | 'rejected' | 'error'
+    addresses: string[] | null // what the user granted, null until they approve
+    error: string | null
+  }
+}
+```
+
+Repeating a request of the same type returns its current status, which is how the signer polls for a decision. The id is the hash of the origin and the type, so one question is open at a time and a poll never opens a second window.
+
+A pending request is forgotten after an hour, an answered one after three minutes - past the page's own timeout nobody is waiting for that answer, and the next ask is a new question for the user. The extension keeps a bounded number of requests per wallet.
+
 ### `content-script-ready` event
 
 The content script posts this message, with `type: 'event'`, once it can accept requests. The `window.dashPlatformExtension` global can arrive after it, so don't use this event to detect the global.
@@ -253,3 +307,13 @@ A failed request produces a `response` message with `payload: null` and the reas
 ## Internal API
 
 The popup and the extension's backend use a separate private API over `chrome.runtime` messaging. Web pages can't reach it and it isn't a stable contract. Its methods are listed in [`src/types/enums/MessagingMethods.ts`](src/types/enums/MessagingMethods.ts).
+
+The approval screen a `REQUEST_ADDRESS` opens uses three of them:
+
+| Method | Payload | Answers |
+|---|---|---|
+| `GET_ADDRESS_REQUEST` | `{ id }` | the request, and `candidates`: the addresses it may be granted, each with `balanceDuffs` and its `chain` (`receiving` or `change`, for the screen to label). `candidates` is `null` when they cannot be read, and `request.error` says why |
+| `APPROVE_ADDRESS_REQUEST` | `{ id, addresses }` | the granted request. The addresses are checked against the candidates again here, so one the wallet would not offer is refused however the screen asked. A `receive` request grants exactly one |
+| `REJECT_ADDRESS_REQUEST` | `{ id }` | the rejected request |
+
+None of them takes a password: nothing is signed, and the addresses come from the cached account xpub.

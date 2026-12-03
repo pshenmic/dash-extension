@@ -3,6 +3,8 @@ import { EventData } from './EventData'
 import { MessagingMethods } from './enums/MessagingMethods'
 import { ConnectAppResponse } from './messages/response/ConnectAppResponse'
 import { RequestStateTransitionApprovalResponse } from './messages/response/RequestStateTransitionApprovalResponse'
+import { RequestAddressResponse } from './messages/response/RequestAddressResponse'
+import { AddressRequestType } from './enums/AddressRequestType'
 import { RequestCoreTransactionSignatureResponse } from './messages/response/RequestCoreTransactionSignatureResponse'
 import type { RequestCoreTransactionSignaturePayload } from './messages/payloads/RequestCoreTransactionSignaturePayload'
 import { RequestMessageSignatureResponse } from './messages/response/RequestMessageSignatureResponse'
@@ -27,6 +29,10 @@ export class PublicAPIClient {
       {
         base64
       })
+  }
+
+  async requestAddress (type: AddressRequestType): Promise<RequestAddressResponse> {
+    return await this._rpcCall(MessagingMethods.REQUEST_ADDRESS, { type })
   }
 
   async requestCoreTransactionSignature (hex: string, attemptId?: string, poll?: boolean): Promise<RequestCoreTransactionSignatureResponse> {

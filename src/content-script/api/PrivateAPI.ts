@@ -66,6 +66,7 @@ import { ShieldFromWalletHandler } from './private/wallet/shieldFromWallet'
 import { TopUpIdentityFromWalletHandler } from './private/identities/topUpIdentityFromWallet'
 import { FundPlatformAddressFromWalletHandler } from './private/wallet/fundPlatformAddressFromWallet'
 import { PendingAssetLocksRepository } from '../repository/PendingAssetLocksRepository'
+import { AddressRequestsRepository } from '../repository/AddressRequestsRepository'
 import { RegisterIdentityFromWalletHandler } from './private/identities/registerIdentityFromWallet'
 import { ListPendingAssetLocksHandler } from './private/assetLocks/listPendingAssetLocks'
 import { DiscardAssetLockFundingHandler } from './private/assetLocks/discardAssetLockFunding'
@@ -83,6 +84,9 @@ import { GetSettingsHandler } from './private/settings/getSettings'
 import { SetSettingsHandler } from './private/settings/setSettings'
 import { InitAccountXpubsHandler } from './private/wallet/initAccountXpubs'
 import { GetCoreReceiveAddressHandler } from './private/core/getCoreReceiveAddress'
+import { GetAddressRequestHandler } from './private/addressRequests/getAddressRequest'
+import { ApproveAddressRequestHandler } from './private/addressRequests/approveAddressRequest'
+import { RejectAddressRequestHandler } from './private/addressRequests/rejectAddressRequest'
 import { ListCoreAddressesHandler } from './private/core/listCoreAddresses'
 import { GetCoreBalanceHandler } from './private/core/getCoreBalance'
 import { GetCoreTransactionsHandler } from './private/core/getCoreTransactions'
@@ -165,6 +169,7 @@ export class PrivateAPI extends MessageDispatcher {
     const assetLockFundingAddressesRepository = new AssetLockFundingAddressesRepository(this.storageAdapter)
     const walletSettingsRepository = new WalletSettingsRepository(this.storageAdapter)
     const pendingAssetLocksRepository = new PendingAssetLocksRepository(this.storageAdapter)
+    const addressRequestsRepository = new AddressRequestsRepository(this.storageAdapter)
     const coreExplorer = new CoreExplorerService()
     const coreUtxos = new CoreUtxosService(this.sdk, coreExplorer)
     const coreSpend = new CoreSpendService(this.sdk, this.coreSDK, coreUtxos)
@@ -289,6 +294,9 @@ export class PrivateAPI extends MessageDispatcher {
       [MessagingMethods.GET_SETTINGS]: new GetSettingsHandler(walletSettingsRepository),
       [MessagingMethods.SET_SETTINGS]: new SetSettingsHandler(walletSettingsRepository),
       [MessagingMethods.GET_CORE_RECEIVE_ADDRESS]: new GetCoreReceiveAddressHandler(walletRepository, coreExplorer, this.sdk),
+      [MessagingMethods.GET_ADDRESS_REQUEST]: new GetAddressRequestHandler(addressRequestsRepository, walletRepository, coreExplorer, coreUtxos, this.sdk),
+      [MessagingMethods.APPROVE_ADDRESS_REQUEST]: new ApproveAddressRequestHandler(addressRequestsRepository, walletRepository, coreExplorer, coreUtxos, this.sdk),
+      [MessagingMethods.REJECT_ADDRESS_REQUEST]: new RejectAddressRequestHandler(addressRequestsRepository),
       [MessagingMethods.LIST_CORE_ADDRESSES]: new ListCoreAddressesHandler(walletRepository, coreExplorer, this.sdk),
       [MessagingMethods.GET_CORE_BALANCE]: new GetCoreBalanceHandler(walletRepository, coreExplorer, coreUtxos),
       [MessagingMethods.LIST_CORE_UTXOS]: new ListCoreUtxosHandler(walletRepository, coreUtxos),

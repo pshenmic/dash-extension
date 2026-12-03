@@ -9,6 +9,7 @@ import {
 import { ConnectAppResponse } from '../types/messages/response/ConnectAppResponse'
 import { WalletInfo } from '../types/WalletInfo'
 import { SignedStateTransitionData } from '../types/SignedStateTransitionData'
+import { AddressRequestType } from '../types/enums/AddressRequestType'
 import { SignedCoreTransaction } from '../types/SignedCoreTransaction'
 import { MessageSignatureResult } from '../types/MessageSignatureResult'
 import { WalletBalance } from '../types/WalletBalance'
@@ -174,6 +175,61 @@ export class ExtensionSigner {
     }
 
     return { signedHex, txid }
+  }
+
+  /**
+   * Asks the user for an address of their wallet. Opens the approval window and
+   * polls until they decide, the same way connecting does.
+   *
+   * `receive` answers with one address to be paid - a refund or a payout
+   * target. `send` answers with the addresses whose coins the user agreed to
+   * let this website spend, largest balance first as they were offered; the
+   * balances themselves stay in the wallet. The website reads the outputs of
+   * those addresses from a block explorer, the same way a Bitcoin site works
+   * with a PSBT, and either builds a transaction for `signCoreTransaction` or
+   * asks the wallet to pay with `requestSendPayment`.
+   */
+  async requestAddress (type: AddressRequestType): Promise<string[]> {
+    let response = await this.publicAPIClient.requestAddress(type)
+
+    let popupRef: Window | null = null
+    if (response.request.status === 'pending') {
+      popupRef = popupWindow(response.redirectUrl, 'requestAddress', window, 430, 600)
+    }
+
+    const startTimestamp = new Date()
+
+    while (response.request.status === 'pending') {
+      await wait(500)
+
+      if (new Date().getTime() - startTimestamp.getTime() > MESSAGING_TIMEOUT) {
+        throw new Error('Failed to receive an address due timeout')
+      }
+
+      response = await this.publicAPIClient.requestAddress(type)
+
+      // Checked after the poll so an approval that landed in the same tick
+      // resolves through the normal path first.
+      if (response.request.status === 'pending' && popupRef?.closed === true) {
+        throw new Error('The address request was rejected')
+      }
+    }
+
+    if (response.request.status === 'rejected') {
+      throw new Error('The address request was rejected')
+    }
+
+    if (response.request.status === 'error') {
+      throw new Error(response.request.error ?? 'Internal error during the address request')
+    }
+
+    const { addresses } = response.request
+
+    if (addresses == null || addresses.length === 0) {
+      throw new Error('The extension approved the address request but did not report an address')
+    }
+
+    return addresses
   }
 
   async signAndBroadcast (stateTransition: string): Promise<SignedStateTransitionData> {

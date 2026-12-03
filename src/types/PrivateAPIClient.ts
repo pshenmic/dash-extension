@@ -16,6 +16,11 @@ import { SendCoreTransactionPayload } from './messages/payloads/SendCoreTransact
 import { DiscardAssetLockFundingResponse } from './messages/response/DiscardAssetLockFundingResponse'
 import { DiscardAssetLockFundingPayload } from './messages/payloads/DiscardAssetLockFundingPayload'
 import { MessagingMethods } from './enums/MessagingMethods'
+import { AddressRequest } from './AddressRequest'
+import { GetAddressRequestPayload } from './messages/payloads/GetAddressRequestPayload'
+import { ApproveAddressRequestPayload } from './messages/payloads/ApproveAddressRequestPayload'
+import { RejectAddressRequestPayload } from './messages/payloads/RejectAddressRequestPayload'
+import { GetAddressRequestResponse } from './messages/response/GetAddressRequestResponse'
 import { GetStateTransitionResponse } from './messages/response/GetStateTransitionResponse'
 import { GetCurrentIdentityResponse } from './messages/response/GetCurrentIdentityResponse'
 import { GetStatusResponse } from './messages/response/GetStatusResponse'
@@ -785,6 +790,26 @@ export class PrivateAPIClient {
     const payload: WithdrawShieldedToCorePayload = { toCoreAddress, amountCredits, password, account, memo }
 
     return await this._rpcCall(MessagingMethods.WITHDRAW_SHIELDED_TO_CORE, payload, SHIELDED_PROVE_TIMEOUT)
+  }
+
+  // The approval screen for an address a website asked for: read what it may be
+  // given, then grant what the user picked or turn the ask down.
+  async getAddressRequest (id: string): Promise<GetAddressRequestResponse> {
+    const payload: GetAddressRequestPayload = { id }
+
+    return await this._rpcCall(MessagingMethods.GET_ADDRESS_REQUEST, payload)
+  }
+
+  async approveAddressRequest (id: string, addresses: string[]): Promise<AddressRequest> {
+    const payload: ApproveAddressRequestPayload = { id, addresses }
+
+    return await this._rpcCall(MessagingMethods.APPROVE_ADDRESS_REQUEST, payload)
+  }
+
+  async rejectAddressRequest (id: string): Promise<AddressRequest> {
+    const payload: RejectAddressRequestPayload = { id }
+
+    return await this._rpcCall(MessagingMethods.REJECT_ADDRESS_REQUEST, payload)
   }
 
   // The approval screen for a transaction a website asked this wallet to sign:

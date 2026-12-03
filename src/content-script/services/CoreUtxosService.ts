@@ -20,6 +20,15 @@ export interface SpendableCoreUtxos extends OwnedCoreAddresses {
   utxos: CoreWalletUtxo[]
 }
 
+// One of the wallet's own addresses that holds coins, as the choice offered
+// when a website asks where to spend from.
+export interface FundedCoreAddress {
+  address: string
+  balanceDuffs: bigint
+  chain: CoreAddressChain
+  index: number
+}
+
 /**
  * One answer to "what does this wallet have on L1 right now", shared by the
  * UTXO list, the balance, the fee estimate and the send, so that none of them
@@ -78,6 +87,45 @@ export class CoreUtxosService {
       owned,
       nextUnused
     }
+  }
+
+  /**
+   * The wallet's own addresses that hold coins right now, largest first.
+   *
+   * Summed from the same spendable set a transfer selects from, so what is
+   * offered here is what can actually be spent: an output consumed a moment ago
+   * is already gone from it. Empty addresses are left out - there is nothing to
+   * choose about them - and each address keeps its chain, so the caller decides
+   * which chains it may show or hand out.
+   */
+  async fundedAddresses (wallet: Wallet, xpub: string, account: number = 0): Promise<FundedCoreAddress[]> {
+    const { utxos, owned } = await this.spendable(wallet, xpub, account)
+
+    const balances = new Map<string, bigint>()
+
+    for (const utxo of utxos) {
+      balances.set(utxo.address, (balances.get(utxo.address) ?? 0n) + utxo.amount)
+    }
+
+    const funded: FundedCoreAddress[] = []
+
+    for (const [address, balanceDuffs] of balances) {
+      const entry = owned.get(address)
+
+      // Every spendable output belongs to an address of this account by
+      // construction; an unknown one would have no key, so it is not offered.
+      if (entry != null && balanceDuffs > 0n) {
+        funded.push({ address, balanceDuffs, chain: entry.chain, index: entry.index })
+      }
+    }
+
+    return funded.sort((a, b) => {
+      if (a.balanceDuffs !== b.balanceDuffs) {
+        return a.balanceDuffs > b.balanceDuffs ? -1 : 1
+      }
+
+      return a.index - b.index
+    })
   }
 
   // Sum of what can be spent now.

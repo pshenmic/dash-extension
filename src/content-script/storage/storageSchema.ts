@@ -213,3 +213,23 @@ export interface AssetLockFundingAddressesSchema {
 export interface WalletSettingsStoreSchema {
   hideBalance: boolean
 }
+
+export interface AddressRequestsStoreSchema {
+  [id: string]: AddressRequestStoreSchema
+}
+
+// A website's ask for one of this wallet's Core addresses. Keyed by the hash of
+// the origin and the kind asked for, so a page polling for its answer finds the
+// record it already made.
+export interface AddressRequestStoreSchema {
+  id: string
+  origin: string
+  // AddressRequestType: receive or send.
+  type: string
+  status: string
+  // What the user granted, absent until they approve.
+  addresses: string[] | null
+  error: string | null
+  createdAt: number
+  resolvedAt: number | null
+}

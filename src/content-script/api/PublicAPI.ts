@@ -6,6 +6,8 @@ import { MessagingMethods } from '../../types/enums/MessagingMethods'
 import { PublicAPIHandler } from './PublicAPIHandler'
 import { ConnectAppHandler } from './public/connectApp'
 import { RequestStateTransitionApprovalHandler } from './public/requestStateTransitionApproval'
+import { RequestAddressHandler } from './public/requestAddress'
+import { AddressRequestsRepository } from '../repository/AddressRequestsRepository'
 import { RequestCoreTransactionSignatureHandler } from './public/requestCoreTransactionSignature'
 import { CoreTransactionSignaturesRepository } from '../repository/CoreTransactionSignaturesRepository'
 import { RequestMessageSignatureHandler } from './public/requestMessageSignature'
@@ -43,6 +45,7 @@ export class PublicAPI {
   identitiesRepository: IdentitiesRepository
   walletRepository: WalletRepository
   stateTransitionsRepository: StateTransitionsRepository
+  addressRequestsRepository: AddressRequestsRepository
   coreTransactionSignaturesRepository: CoreTransactionSignaturesRepository
   messageSignaturesRepository: MessageSignaturesRepository
   paymentRequestsRepository: PaymentRequestsRepository
@@ -61,12 +64,15 @@ export class PublicAPI {
     this.identitiesRepository = identitiesRepository
     this.walletRepository = new WalletRepository(storageAdapter, identitiesRepository)
     this.stateTransitionsRepository = new StateTransitionsRepository(storageAdapter)
+    this.addressRequestsRepository = new AddressRequestsRepository(storageAdapter)
     this.coreTransactionSignaturesRepository = new CoreTransactionSignaturesRepository(storageAdapter)
     this.messageSignaturesRepository = new MessageSignaturesRepository(storageAdapter)
     this.paymentRequestsRepository = new PaymentRequestsRepository(storageAdapter)
 
     this.handlers = {
       [MessagingMethods.CONNECT_APP]: new ConnectAppHandler(appConnectRepository, identitiesRepository, this.walletRepository, storageAdapter),
+      [MessagingMethods.REQUEST_STATE_TRANSITION_APPROVAL]: new RequestStateTransitionApprovalHandler(this.stateTransitionsRepository, inspectStateTransition),
+      [MessagingMethods.REQUEST_ADDRESS]: new RequestAddressHandler(this.addressRequestsRepository)
       [MessagingMethods.REQUEST_STATE_TRANSITION_APPROVAL]: new RequestStateTransitionApprovalHandler(this.stateTransitionsRepository, inspectStateTransition),
       [MessagingMethods.REQUEST_CORE_TRANSACTION_SIGNATURE]: new RequestCoreTransactionSignatureHandler(this.coreTransactionSignaturesRepository),
       [MessagingMethods.REQUEST_MESSAGE_SIGNATURE]: new RequestMessageSignatureHandler(this.messageSignaturesRepository),
