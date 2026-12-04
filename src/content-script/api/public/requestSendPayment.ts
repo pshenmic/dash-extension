@@ -57,6 +57,14 @@ export class RequestSendPaymentHandler implements PublicAPIHandler {
       throw new Error(amountError)
     }
 
+    // Spending from a named address is a Core transaction's business: Platform
+    // and Orchard funds are not held per address this way. Checked here so the
+    // website is told at once rather than at the confirmation screen. Whether
+    // the address is this wallet's own is checked where its outputs are read.
+    if (payload.fromAddress != null && parsePaymentAddress(payload.fromAddress, wallet.network).type !== 'core') {
+      throw new Error(`fromAddress ${payload.fromAddress} is not a Core address`)
+    }
+
     const request: PaymentRequest = {
       id: bytesToHex(crypto.getRandomValues(new Uint8Array(16))),
       origin: context.origin,
@@ -65,6 +73,7 @@ export class RequestSendPaymentHandler implements PublicAPIHandler {
       address: recipient.address,
       addressType: recipient.type,
       amountDuffs: payload.amountDuffs,
+      fromAddress: payload.fromAddress ?? null,
       status: PaymentRequestStatus.pending,
       createdAt: Date.now(),
       source: null,
@@ -85,6 +94,10 @@ export class RequestSendPaymentHandler implements PublicAPIHandler {
   validatePayload (payload: RequestSendPaymentPayload): null | string {
     if (typeof payload?.address !== 'string' || payload.address.length === 0) {
       return 'address must be a non-empty string'
+    }
+
+    if (payload.fromAddress != null && (typeof payload.fromAddress !== 'string' || payload.fromAddress.length === 0)) {
+      return 'fromAddress must be a non-empty Core address when provided'
     }
 
     return validatePaymentAmount(payload.amountDuffs)

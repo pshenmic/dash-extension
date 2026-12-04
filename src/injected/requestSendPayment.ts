@@ -10,6 +10,9 @@ export interface SendPaymentParams {
   address: string
   // What the recipient receives, in duffs, as a positive integer string.
   amountDuffs: string
+  // A Core address of the wallet, granted by requestAddress('send'), to fund
+  // this payment from. Left out, the wallet picks inputs across the account.
+  fromAddress?: string
 }
 
 // The page-side transport rejects with the bare message; a website gets an Error.
@@ -80,7 +83,7 @@ export async function waitForPayment (
  * user declines, closes the window, or the payment cannot be made.
  */
 export async function requestSendPayment (publicAPIClient: PublicAPIClient, params: SendPaymentParams): Promise<SendPaymentResult> {
-  const created = await publicAPIClient.requestSendPayment(params?.address, params?.amountDuffs).catch(e => {
+  const created = await publicAPIClient.requestSendPayment(params?.address, params?.amountDuffs, params?.fromAddress).catch(e => {
     throw toError(e)
   })
 

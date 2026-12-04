@@ -102,7 +102,7 @@ Nothing else about the wallet comes back: the transaction count, the used addres
 ## `dashPlatformExtension.requestSendPayment()`
 
 ```ts
-requestSendPayment (params: { address: string, amountDuffs: string }): Promise<SendPaymentResult>
+requestSendPayment (params: { address: string, amountDuffs: string, fromAddress?: string }): Promise<SendPaymentResult>
 
 interface SendPaymentResult {
   id: string            // this payment, as the extension named it
@@ -116,6 +116,10 @@ interface SendPaymentResult {
 Asks the user to pay an address. Opens the extension's confirmation window, resolves once the payment is on the network, and rejects when the user declines, closes the window, or the payment cannot be made.
 
 `address` may be a Core, Platform or Orchard address of the wallet's current network; today only a Core recipient can be paid, and anything else is refused by name. `amountDuffs` is a positive integer string of duffs, what the recipient receives - the sender pays the fee on top, and the user sees it before confirming.
+
+`fromAddress` is optional: name one of the wallet's own Core addresses and the payment is funded from its outputs alone, which is what a website spends with after `requestAddress('send')`. Leave it out and the wallet picks inputs across the account. Change goes to the wallet's own internal chain either way.
+
+The address is bound to the request when it is made, so the user confirms the source along with the recipient and the amount, and it is shown on the confirmation screen. If that one address does not cover the amount and the fee, the payment is refused by name, with what it holds and what was needed; a website that hits this can ask again without `fromAddress`.
 
 Every call is a payment of its own. The same address and amount asked for twice are two payments and two confirmations.
 
