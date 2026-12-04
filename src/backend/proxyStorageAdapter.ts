@@ -12,13 +12,14 @@ import { STORAGE_MESSAGE, StorageOp, StorageRequest, StorageResponse } from './s
  * repository and handler is unaware of the difference.
  */
 export class ProxyStorageAdapter implements StorageAdapter {
-  private async call (op: StorageOp, key?: string, value?: object | number | string | null): Promise<any> {
+  private async call (op: StorageOp, key?: string, value?: object | number | string | null, expected?: object | null): Promise<any> {
     const request: StorageRequest = {
       context: 'dash-extension',
       type: STORAGE_MESSAGE,
       op,
       key,
-      value
+      value,
+      expected
     }
 
     const response: StorageResponse = await ext.runtime.sendMessage(request)
@@ -45,4 +46,7 @@ export class ProxyStorageAdapter implements StorageAdapter {
   remove = async (key: string): Promise<void> => {
     await this.call('remove', key)
   }
+
+  replaceIfUnchanged = async (key: string, expected: object | null, value: object): Promise<boolean> =>
+    await this.call('replaceIfUnchanged', key, value, expected)
 }

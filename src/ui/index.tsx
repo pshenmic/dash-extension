@@ -7,6 +7,7 @@ import RouteLoader from './components/layout/screens/RouteLoader'
 import { CoreSkeleton, HomeSkeleton, IdentitySkeleton, PlatformSkeleton } from './components/skeletons'
 import Layout from './components/layout/Layout'
 import PageWithHeader from './components/layout/PageWithHeader'
+import WebsiteApprovalRoute, { type ApprovalScreenProps } from './states/websiteApproval/WebsiteApprovalRoute'
 
 // Lazy load all routes for better performance
 const HomeState = React.lazy(async () => await import('./states/home/HomeState'))
@@ -19,6 +20,10 @@ const LoginState = React.lazy(async () => await import('./states/login/LoginStat
 const CreateWalletState = React.lazy(async () => await import('./states/wallet/CreateWalletState'))
 const ApproveTransactionState = React.lazy(async () => await import('./states/approveTransaction/ApproveTransactionState'))
 const AppConnectState = React.lazy(async () => await import('./states/appConnect/AppConnectState'))
+const AddressRequestScreen = React.lazy(async () => await import('./states/websiteApproval/AddressRequestScreen'))
+const MessageSignatureScreen = React.lazy(async () => await import('./states/websiteApproval/MessageSignatureScreen'))
+const CoreTransactionSignatureScreen = React.lazy(async () => await import('./states/websiteApproval/CoreTransactionSignatureScreen'))
+const PaymentApprovalScreen = React.lazy(async () => await import('./states/websiteApproval/PaymentApprovalScreen'))
 const SendTransactionState = React.lazy(async () => await import('./states/sendTransaction/SendTransactionState'))
 const ImportSeedPhrase = React.lazy(async () => await import('./states/importIdentity/ImportSeedPhrase'))
 const ChooseWalletType = React.lazy(async () => await import('./states/wallet/ChooseWalletType'))
@@ -33,6 +38,12 @@ const PlatformHomeState = React.lazy(async () => await import('./states/platform
 const IdentityHomeState = React.lazy(async () => await import('./states/identity/IdentityHomeState'))
 const ReceiveState = React.lazy(async () => await import('./states/receive/ReceiveState'))
 const TransactionsState = React.lazy(async () => await import('./states/transactions/TransactionsState'))
+
+const websiteApprovalRoute = (path: string, Screen: React.ComponentType<ApprovalScreenProps>): RouteObject => ({
+  path,
+  element: <PageWithHeader><Suspense fallback={<ScreenLoader />}><WebsiteApprovalRoute Screen={Screen} /></Suspense></PageWithHeader>,
+  handle: { headerProps: { variant: 'transaction' } }
+})
 
 const App: React.FC = function () {
   const router = createHashRouter([
@@ -206,15 +217,11 @@ const App: React.FC = function () {
             }
           }
         },
-        {
-          path: '/connect/:id',
-          element: <PageWithHeader><Suspense fallback={<ScreenLoader />}><AppConnectState /></Suspense></PageWithHeader>,
-          handle: {
-            headerProps: {
-              variant: 'transaction'
-            }
-          }
-        },
+        websiteApprovalRoute('/connect/:id', AppConnectState),
+        websiteApprovalRoute('/request-address/:id', AddressRequestScreen),
+        websiteApprovalRoute('/sign-message/:id', MessageSignatureScreen),
+        websiteApprovalRoute('/sign-transaction/:id', CoreTransactionSignatureScreen),
+        websiteApprovalRoute('/payment/:id', PaymentApprovalScreen),
         {
           path: '/wallet-created',
           element: <PageWithHeader><Suspense fallback={<ScreenLoader />}><WalletSuccessfullyCreated /></Suspense></PageWithHeader>,

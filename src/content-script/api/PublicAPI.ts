@@ -6,10 +6,22 @@ import { MessagingMethods } from '../../types/enums/MessagingMethods'
 import { PublicAPIHandler } from './PublicAPIHandler'
 import { ConnectAppHandler } from './public/connectApp'
 import { RequestStateTransitionApprovalHandler } from './public/requestStateTransitionApproval'
+import { RequestAddressHandler } from './public/requestAddress'
+import { AddressRequestsRepository } from '../repository/AddressRequestsRepository'
+import { RequestCoreTransactionSignatureHandler } from './public/requestCoreTransactionSignature'
+import { CoreTransactionSignaturesRepository } from '../repository/CoreTransactionSignaturesRepository'
+import { RequestMessageSignatureHandler } from './public/requestMessageSignature'
+import { MessageSignaturesRepository } from '../repository/MessageSignaturesRepository'
+import { GetWalletBalanceHandler } from './public/getWalletBalance'
+import { RequestSendPaymentHandler } from './public/requestSendPayment'
+import { GetPaymentStatusHandler } from './public/getPaymentStatus'
+import { CancelPaymentRequestHandler } from './public/cancelPaymentRequest'
+import { PaymentRequestsRepository } from '../repository/PaymentRequestsRepository'
 import { IdentitiesRepository } from '../repository/IdentitiesRepository'
 import { WalletRepository } from '../repository/WalletRepository'
 import { StateTransitionsRepository } from '../repository/StateTransitionsRepository'
 import type { StateTransitionInspector } from '../../types/StateTransitionInspection'
+import type { WalletBalanceReader } from '../../types/WalletBalanceReader'
 
 /**
  * The entire interface a webpage talks to, served beside the website.
@@ -33,12 +45,16 @@ export class PublicAPI {
   identitiesRepository: IdentitiesRepository
   walletRepository: WalletRepository
   stateTransitionsRepository: StateTransitionsRepository
+  addressRequestsRepository: AddressRequestsRepository
+  coreTransactionSignaturesRepository: CoreTransactionSignaturesRepository
+  messageSignaturesRepository: MessageSignaturesRepository
+  paymentRequestsRepository: PaymentRequestsRepository
 
   handlers: {
     [key: string]: PublicAPIHandler
   }
 
-  constructor (storageAdapter: StorageAdapter, inspectStateTransition: StateTransitionInspector) {
+  constructor (storageAdapter: StorageAdapter, inspectStateTransition: StateTransitionInspector, readWalletBalance: WalletBalanceReader) {
     this.storageAdapter = storageAdapter
 
     const appConnectRepository = new AppConnectRepository(storageAdapter)
@@ -48,10 +64,21 @@ export class PublicAPI {
     this.identitiesRepository = identitiesRepository
     this.walletRepository = new WalletRepository(storageAdapter, identitiesRepository)
     this.stateTransitionsRepository = new StateTransitionsRepository(storageAdapter)
+    this.addressRequestsRepository = new AddressRequestsRepository(storageAdapter)
+    this.coreTransactionSignaturesRepository = new CoreTransactionSignaturesRepository(storageAdapter)
+    this.messageSignaturesRepository = new MessageSignaturesRepository(storageAdapter)
+    this.paymentRequestsRepository = new PaymentRequestsRepository(storageAdapter)
 
     this.handlers = {
       [MessagingMethods.CONNECT_APP]: new ConnectAppHandler(appConnectRepository, identitiesRepository, this.walletRepository, storageAdapter),
-      [MessagingMethods.REQUEST_STATE_TRANSITION_APPROVAL]: new RequestStateTransitionApprovalHandler(this.stateTransitionsRepository, inspectStateTransition)
+      [MessagingMethods.REQUEST_STATE_TRANSITION_APPROVAL]: new RequestStateTransitionApprovalHandler(this.stateTransitionsRepository, inspectStateTransition),
+      [MessagingMethods.REQUEST_ADDRESS]: new RequestAddressHandler(this.addressRequestsRepository),
+      [MessagingMethods.REQUEST_CORE_TRANSACTION_SIGNATURE]: new RequestCoreTransactionSignatureHandler(this.coreTransactionSignaturesRepository),
+      [MessagingMethods.REQUEST_MESSAGE_SIGNATURE]: new RequestMessageSignatureHandler(this.messageSignaturesRepository),
+      [MessagingMethods.GET_WALLET_BALANCE]: new GetWalletBalanceHandler(readWalletBalance, storageAdapter),
+      [MessagingMethods.REQUEST_SEND_PAYMENT]: new RequestSendPaymentHandler(this.paymentRequestsRepository, this.walletRepository),
+      [MessagingMethods.GET_PAYMENT_STATUS]: new GetPaymentStatusHandler(this.paymentRequestsRepository, this.walletRepository),
+      [MessagingMethods.CANCEL_PAYMENT_REQUEST]: new CancelPaymentRequestHandler(this.paymentRequestsRepository)
     }
   }
 

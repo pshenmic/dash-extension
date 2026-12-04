@@ -1,11 +1,12 @@
-import { DashCoreSDK, PrivateKey, Transaction } from 'dash-core-sdk'
+import { DashCoreSDK, Output, PrivateKey, Transaction } from 'dash-core-sdk'
 import { DashPlatformSDK } from 'dash-platform-sdk'
 import { Wallet } from '../../types/Wallet'
 import { CoreAddressChain } from '../../types/enums/CoreAddressChain'
 import { CoreAddressEntry, deriveCoreAddressesFromXpub, deriveCoreAddressKeyAtIndex } from '../../utils/coreAddresses'
-import { buildCoreTransfer, CoreTransferOutput, maxCoreSpend, selectCoreUtxos } from '../../utils/coreTransfer'
-import { deriveWalletHdKey, hexToBytes } from '../../utils'
+import { buildCoreTransfer, CoreTransferOutput, CoreUtxoSelection, maxCoreSpend, selectCoreUtxos } from '../../utils/coreTransfer'
+import { bytesToHex, deriveWalletHdKey, hexToBytes } from '../../utils'
 import { CoreWalletUtxo } from './CoreExplorerService'
+import { CoreTransactionSummary } from '../../types/CoreTransactionSignature'
 import { CoreUtxosService } from './CoreUtxosService'
 
 export interface CoreOutpoint {
@@ -137,7 +138,20 @@ export class CoreSpendService {
       : outputs
 
     const amountDuffs = effectiveOutputs.reduce((sum, output) => sum + output.amountDuffs, 0n)
-    const selection = selectCoreUtxos(spendable, amountDuffs, effectiveOutputs.length)
+
+    let selection: CoreUtxoSelection
+
+    try {
+      selection = selectCoreUtxos(spendable, amountDuffs, effectiveOutputs.length)
+    } catch (e) {
+      // Say which address fell short. Without this the caller is told the
+      // account is short, when the account may hold plenty elsewhere.
+      if (fromAddress == null) {
+        throw e
+      }
+
+      throw new Error(`${e instanceof Error ? e.message : String(e)} on ${fromAddress}`)
+    }
 
     // Change goes to the next free address on the internal chain unless the
     // caller names one of ours. Two sends in a row can reuse it: the explorer
@@ -211,6 +225,122 @@ export class CoreSpendService {
       changeAddress: changeDuffs > 0n ? changeAddress : null,
       fromAddresses: [...new Set(inputs.map(utxo => utxo.address))]
     }
+  }
+
+  /**
+   * Reads a transaction somebody else built, against this wallet's own coins.
+   *
+   * Everything shown to the user comes from here rather than from whoever sent
+   * it: the amounts spent are the wallet's own unspent outputs, and the
+   * recipients are decoded from the very bytes that will be signed. An input
+   * the wallet does not own is refused - there is no key for it, so what would
+   * come back is a half-signed transaction the website cannot use, and the
+   * amount leaving the wallet could not be stated.
+   */
+  async inspectForeignTransaction (wallet: Wallet, xpub: string, hex: string, account: number = 0): Promise<{
+    transaction: Transaction
+    summary: CoreTransactionSummary
+    owned: Map<string, CoreAddressEntry>
+    inputs: CoreWalletUtxo[]
+  }> {
+    const transaction = Transaction.fromHex(hex)
+
+    if (transaction.inputs.length === 0) {
+      throw new Error('The transaction spends nothing')
+    }
+
+    const { utxos, owned } = await this.coreUtxos.spendable(wallet, xpub, account)
+    const byOutpoint = new Map(utxos.map(utxo => [`${utxo.txid}:${utxo.vout}`, utxo]))
+
+    const inputs: CoreWalletUtxo[] = []
+
+    for (const input of transaction.inputs) {
+      const utxo = byOutpoint.get(`${input.getTxIdHex()}:${input.vOut}`)
+
+      if (utxo == null) {
+        throw new Error(`Input ${input.getTxIdHex()}:${input.vOut} is not an unspent output of this wallet`)
+      }
+
+      // Before it is signed, an input carries the locking script of the output
+      // it spends: that is the script code the signature commits to. So the
+      // only two shapes that can be signed here are that script, or nothing at
+      // all, which is filled in. Anything else is a signature already on it -
+      // from somebody else, or from this request answered twice - and those are
+      // no longer the bytes the user is being shown.
+      const lockingScript = Output.createP2PKH(0n, utxo.address).script
+      const present = input.scriptSig.bytes()
+
+      if (present.length === 0) {
+        input.scriptSig = lockingScript
+      } else if (bytesToHex(present) !== bytesToHex(lockingScript.bytes())) {
+        throw new Error(`Input ${input.getTxIdHex()}:${input.vOut} is already signed, or does not spend ${utxo.address}`)
+      }
+
+      inputs.push(utxo)
+    }
+
+    const spent = inputs.reduce((total, utxo) => total + utxo.amount, 0n)
+    const sent = transaction.outputs.reduce((total, output) => total + output.satoshis, 0n)
+
+    if (sent > spent) {
+      throw new Error('The transaction pays out more than its inputs hold')
+    }
+
+    const recipients = transaction.outputs.map(output => {
+      const address = output.getAddress(wallet.network) ?? null
+
+      return {
+        address,
+        amountDuffs: output.satoshis.toString(),
+        ours: address != null && owned.has(address)
+      }
+    })
+
+    return {
+      transaction,
+      owned,
+      inputs,
+      summary: {
+        sources: inputs.map(utxo => ({
+          txid: utxo.txid, vout: utxo.vout, address: utxo.address, amountDuffs: utxo.amount.toString()
+        })),
+        recipients,
+        spentDuffs: spent.toString(),
+        sentDuffs: sent.toString(),
+        feeDuffs: (spent - sent).toString()
+      }
+    }
+  }
+
+  /**
+   * Signs a transaction somebody else built with the keys of the wallet's own
+   * inputs, and hands back the bytes. Nothing is broadcast: whoever asked for
+   * the signature sends it.
+   */
+  async signForeignTransaction (wallet: Wallet, password: string, hex: string, xpub: string, account: number = 0): Promise<{ hex: string, txid: string }> {
+    const { transaction, inputs, owned } = await this.inspectForeignTransaction(wallet, xpub, hex, account)
+
+    const walletHdKey = deriveWalletHdKey(wallet, password, this.sdk)
+    const privateKeys: PrivateKey[] = []
+
+    for (const utxo of inputs) {
+      const entry = owned.get(utxo.address) as CoreAddressEntry
+      const privateKey = await deriveCoreAddressKeyAtIndex(
+        walletHdKey, wallet.network, account, entry.chain, entry.index, this.sdk
+      )
+
+      // The same check a spend of our own makes: a key that does not match the
+      // address it was listed under signs something no node will relay.
+      if (privateKey.getAddress() !== utxo.address) {
+        throw new Error(`Derived key does not match Core address ${utxo.address}: the stored xpub and the wallet seed disagree`)
+      }
+
+      privateKeys.push(privateKey)
+    }
+
+    transaction.sign(privateKeys)
+
+    return { hex: transaction.hex(), txid: transaction.hash() }
   }
 
   // Sends a prepared transaction to the network.

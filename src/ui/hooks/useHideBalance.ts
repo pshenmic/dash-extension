@@ -7,9 +7,9 @@ export interface UseHideBalanceResult {
 }
 
 /** Shared "hide balance" setting, used by every screen with a balance block. */
-export function useHideBalance (): UseHideBalanceResult {
+export function useHideBalance (initiallyHidden = false): UseHideBalanceResult {
   const extensionAPI = useExtensionAPI()
-  const [hideBalance, setHideBalance] = useState(false)
+  const [hideBalance, setHideBalance] = useState(initiallyHidden)
 
   useEffect(() => {
     let cancelled = false

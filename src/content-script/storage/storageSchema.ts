@@ -54,6 +54,43 @@ export interface StateTransitionsStoreSchema {
   [hash: string]: StateTransitionStoreSchema
 }
 
+export interface CoreTransactionSignaturesStoreSchema {
+  [id: string]: CoreTransactionSignatureStoreSchema
+}
+
+// A transaction a website asked this wallet to sign. Keyed by the hash of the
+// unsigned bytes, so a page polling for its answer finds the record it made.
+export interface CoreTransactionSignatureStoreSchema {
+  id: string
+  origin: string
+  hex: string
+  status: string
+  signedHex: string | null
+  txid: string | null
+  error: string | null
+  createdAt: number
+  resolvedAt: number | null
+}
+
+export interface MessageSignaturesStoreSchema {
+  [id: string]: MessageSignatureStoreSchema
+}
+
+// A signature a website asked the user for. Keyed by the hash of what would be
+// signed, so a page polling for its answer finds the record it already made.
+export interface MessageSignatureStoreSchema {
+  id: string
+  origin: string
+  message: string
+  // Core address of the wallet whose key signs.
+  address: string
+  status: string
+  signature: string | null
+  error: string | null
+  createdAt: number
+  resolvedAt: number | null
+}
+
 export interface StateTransitionStoreSchema {
   unsignedHash: string
   signedHash: string | null
@@ -82,6 +119,8 @@ export interface AppConnectStorageSchema {
   // Identifiers of the identities this website was granted. Empty until the
   // user approves the connection, and never wider than what they picked.
   identities: string[]
+  // Core (L1) addresses this website was granted, on the same terms.
+  addresses: string[]
 }
 
 export interface AppConnectsStorageSchema {
@@ -173,4 +212,24 @@ export interface AssetLockFundingAddressesSchema {
 
 export interface WalletSettingsStoreSchema {
   hideBalance: boolean
+}
+
+export interface AddressRequestsStoreSchema {
+  [id: string]: AddressRequestStoreSchema
+}
+
+// A website's ask for one of this wallet's Core addresses. Keyed by the hash of
+// the origin and the kind asked for, so a page polling for its answer finds the
+// record it already made.
+export interface AddressRequestStoreSchema {
+  id: string
+  origin: string
+  // AddressRequestType: receive or send.
+  type: string
+  status: string
+  // What the user granted, absent until they approve.
+  addresses: string[] | null
+  error: string | null
+  createdAt: number
+  resolvedAt: number | null
 }

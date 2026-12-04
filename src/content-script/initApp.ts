@@ -6,6 +6,7 @@ import { generateRandomHex } from '../utils/random'
 import { injectScript } from '../utils/browser'
 import { ext } from '../platform'
 import type { StateTransitionInspection } from '../types/StateTransitionInspection'
+import { GetCoreBalanceResponse } from '../types/messages/response/GetCoreBalanceResponse'
 
 /**
  * Content script bootstrap.
@@ -25,13 +26,13 @@ export async function initApp (): Promise<void> {
   // The offscreen document broadcasts its reply with runtime.sendMessage,
   // which does not reach content scripts, so the service worker matches it by
   // id and answers over this same channel (see background/index.ts).
-  const inspectStateTransition = async (encoded: string): Promise<StateTransitionInspection> => {
+  const askBackend = async (method: MessagingMethods, payload: object = {}): Promise<any> => {
     const message: EventData = {
       id: generateRandomHex(8),
       context: 'dash-extension',
       type: 'request',
-      method: MessagingMethods.INSPECT_STATE_TRANSITION,
-      payload: { base64: encoded },
+      method,
+      payload,
       target: 'codec'
     }
 
@@ -48,7 +49,19 @@ export async function initApp (): Promise<void> {
     return reply.payload
   }
 
-  const publicAPI = new PublicAPI(extensionStorageAdapter, inspectStateTransition)
+  const inspectStateTransition = async (encoded: string): Promise<StateTransitionInspection> =>
+    await askBackend(MessagingMethods.INSPECT_STATE_TRANSITION, { base64: encoded })
+
+  // The balance of the whole account, summed from the explorer's gap scan over
+  // the Core xpub - neither of which this scope can touch. Only the total is
+  // handed to the public layer.
+  const readWalletBalance = async (): Promise<{ balance: string }> => {
+    const { balance }: GetCoreBalanceResponse = await askBackend(MessagingMethods.GET_CORE_BALANCE)
+
+    return { balance }
+  }
+
+  const publicAPI = new PublicAPI(extensionStorageAdapter, inspectStateTransition, readWalletBalance)
 
   publicAPI.listen()
 

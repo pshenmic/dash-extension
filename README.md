@@ -44,7 +44,7 @@
 | 🪪 **Identities** | Register, top up and import identities, including masternode identities. Manage public keys and register usernames. |
 | 💸 **Transfers** | Move funds between Core, Platform addresses, identities and the shielded pool. Send credits and tokens. |
 | 🛡️ **Shielded transfers** | Keep balances and payments private with the shielded pool. |
-| 🌐 **dApp permissions** | Each website has to ask to connect, and only sees the identities you grant. |
+| 🌐 **dApp permissions** | Approve websites and choose which identities and Core addresses to share. |
 | 🔍 **Readable approvals** | See the decoded transaction, including its type, contract and data, before you sign. |
 | 🧪 **Mainnet and testnet** | Switch networks and keep several wallets. |
 
@@ -86,7 +86,9 @@ To run a build of your own instead:
 
 ## Integrate it into your dApp
 
-The extension adds `window.dashPlatformExtension` to web pages — a signer, and nothing else. You bring your own [dash-platform-sdk](https://github.com/pshenmic/dash-platform-sdk) to build transactions; the extension signs and broadcasts them.
+The extension adds `window.dashPlatformExtension` to web pages. Its signer supports Core balances and signatures, and `requestSendPayment()` asks the wallet to send a Core payment. See the [Core integration examples](docs/INTEGRATION.md#dash-core-l1).
+
+You bring your own [dash-platform-sdk](https://github.com/pshenmic/dash-platform-sdk) to build Platform state transitions. The extension signs and broadcasts them.
 
 ```js
 import { DashPlatformSDK } from 'dash-platform-sdk'
@@ -122,7 +124,7 @@ This shows the shape of the flow. For production, also wait for the signer to ap
 |---|---|---|
 | Wait for `window.dashPlatformExtension` | Check it once at startup | It's injected shortly after the page starts |
 | Install `dash-platform-sdk` from npm | Look for `window.dashPlatformSDK` | The extension doesn't inject an SDK any more |
-| Pick the network your users are on | Assume mainnet | `connect()` reports identities only, not the wallet's network |
+| Pick the network your users are on | Assume mainnet | `signer.getBalance()` returns the wallet's network for Core integrations |
 | Pass `transition.hex()` | Pass the transition object | The signer takes a string only |
 | Read `signedHash` off the return value | Apply the signature to your own transition and hash it | The extension reports the hash it broadcast under |
 | Use `currentIdentity` or `identities[i].identifier` | Treat `identities` as strings | Each entry is an object |

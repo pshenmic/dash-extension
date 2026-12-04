@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { OverlayMenu, WebIcon } from 'dash-ui-kit/react'
-import { useExtensionAPI } from '../../hooks/useExtensionAPI'
+import { useExtensionAPI } from '../../hooks'
 import { Network } from '../../../types/enums/Network'
 
 interface NetworkSelectorProps {

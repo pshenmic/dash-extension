@@ -1,6 +1,6 @@
 import React from 'react'
 import { Button, Heading, PlusIcon } from 'dash-ui-kit/react'
-import { useStaticAsset } from '../../hooks/useStaticAsset'
+import { useStaticAsset } from '../../hooks'
 
 interface EmptyStateProps {
   title: string | React.ReactNode

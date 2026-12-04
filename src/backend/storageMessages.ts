@@ -9,7 +9,7 @@
 
 export const STORAGE_MESSAGE = 'storage'
 
-export type StorageOp = 'getAll' | 'get' | 'set' | 'remove'
+export type StorageOp = 'getAll' | 'get' | 'set' | 'remove' | 'replaceIfUnchanged'
 
 export interface StorageRequest {
   context: 'dash-extension'
@@ -17,6 +17,7 @@ export interface StorageRequest {
   op: StorageOp
   key?: string
   value?: object | number | string | null
+  expected?: object | null
 }
 
 export interface StorageResponse {

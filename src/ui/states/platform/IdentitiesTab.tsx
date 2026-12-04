@@ -10,8 +10,7 @@ import {
 } from 'dash-ui-kit/react'
 import type { Identity, NetworkType } from '../../../types'
 import { getIdentityExplorerUrl, splitDpns } from '../../../utils'
-import { useIdentityNames } from '../../hooks'
-import type { UseWalletPlatformDataResult } from '../../hooks'
+import { useIdentityNames, type UseWalletPlatformDataResult } from '../../hooks'
 import { locationReturnState, type OutletContext } from '../../types'
 import { ExplorerCopyChips } from '../../components/common'
 

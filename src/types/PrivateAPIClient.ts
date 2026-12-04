@@ -16,6 +16,11 @@ import { SendCoreTransactionPayload } from './messages/payloads/SendCoreTransact
 import { DiscardAssetLockFundingResponse } from './messages/response/DiscardAssetLockFundingResponse'
 import { DiscardAssetLockFundingPayload } from './messages/payloads/DiscardAssetLockFundingPayload'
 import { MessagingMethods } from './enums/MessagingMethods'
+import { AddressRequest } from './AddressRequest'
+import { GetAddressRequestPayload } from './messages/payloads/GetAddressRequestPayload'
+import { ApproveAddressRequestPayload } from './messages/payloads/ApproveAddressRequestPayload'
+import { RejectAddressRequestPayload } from './messages/payloads/RejectAddressRequestPayload'
+import { GetAddressRequestResponse } from './messages/response/GetAddressRequestResponse'
 import { GetStateTransitionResponse } from './messages/response/GetStateTransitionResponse'
 import { GetCurrentIdentityResponse } from './messages/response/GetCurrentIdentityResponse'
 import { GetStatusResponse } from './messages/response/GetStatusResponse'
@@ -43,6 +48,23 @@ import { SendShieldedTransferResponse } from './messages/response/SendShieldedTr
 import { UnshieldToPlatformAddressPayload } from './messages/payloads/UnshieldToPlatformAddressPayload'
 import { UnshieldToPlatformAddressResponse } from './messages/response/UnshieldToPlatformAddressResponse'
 import { WithdrawShieldedToCorePayload } from './messages/payloads/WithdrawShieldedToCorePayload'
+import { GetCoreTransactionSignaturePayload } from './messages/payloads/GetCoreTransactionSignaturePayload'
+import { GetCoreTransactionSignatureResponse } from './messages/response/GetCoreTransactionSignatureResponse'
+import { ApproveCoreTransactionSignaturePayload } from './messages/payloads/ApproveCoreTransactionSignaturePayload'
+import { RejectCoreTransactionSignaturePayload } from './messages/payloads/RejectCoreTransactionSignaturePayload'
+import { CoreTransactionSignature } from './CoreTransactionSignature'
+import { GetMessageSignaturePayload } from './messages/payloads/GetMessageSignaturePayload'
+import { ApproveMessageSignaturePayload } from './messages/payloads/ApproveMessageSignaturePayload'
+import { RejectMessageSignaturePayload } from './messages/payloads/RejectMessageSignaturePayload'
+import { MessageSignature } from './MessageSignature'
+import { GetPaymentRequestPayload } from './messages/payloads/GetPaymentRequestPayload'
+import { GetPaymentRequestResponse } from './messages/response/GetPaymentRequestResponse'
+import { EstimatePaymentRequestPayload } from './messages/payloads/EstimatePaymentRequestPayload'
+import { EstimatePaymentRequestResponse } from './messages/response/EstimatePaymentRequestResponse'
+import { ApprovePaymentRequestPayload } from './messages/payloads/ApprovePaymentRequestPayload'
+import { RejectPaymentRequestPayload } from './messages/payloads/RejectPaymentRequestPayload'
+import { PaymentRequestResponse } from './messages/response/PaymentRequestResponse'
+import { PaymentSourceType } from './PaymentRequest'
 import { WithdrawShieldedToCoreResponse } from './messages/response/WithdrawShieldedToCoreResponse'
 import { GetPlatformAddressesResponse } from './messages/response/GetPlatformAddressesResponse'
 import { GetPlatformAddressesInfosPayload } from './messages/payloads/GetPlatformAddressesInfosPayload'
@@ -79,6 +101,7 @@ import { generateRandomHex } from '../utils/random'
 import { GetAppConnectPayload } from './messages/payloads/GetAppConnectPayload'
 import { GetAppConnectResponse } from './messages/response/GetAppConnectResponse'
 import { SetAppConnectIdentitiesPayload } from './messages/payloads/SetAppConnectIdentitiesPayload'
+import { SetAppConnectAddressesPayload } from './messages/payloads/SetAppConnectAddressesPayload'
 import { ApproveAppConnectPayload } from './messages/payloads/ApproveAppConnectPayload'
 import { RejectAppConnectPayload } from './messages/payloads/RejectAppConnectPayload'
 import { AppConnect } from './AppConnect'
@@ -356,10 +379,11 @@ export class PrivateAPIClient {
     await this._rpcCall(MessagingMethods.REMOVE_APP_CONNECT, payload)
   }
 
-  async approveAppConnect (id: string, identities?: string[]): Promise<void> {
+  async approveAppConnect (id: string, identities?: string[], addresses?: string[]): Promise<void> {
     const payload: ApproveAppConnectPayload = {
       id,
-      identities
+      identities,
+      addresses
     }
 
     await this._rpcCall(MessagingMethods.APPROVE_APP_CONNECT, payload)
@@ -372,6 +396,15 @@ export class PrivateAPIClient {
     }
 
     await this._rpcCall(MessagingMethods.SET_APP_CONNECT_IDENTITIES, payload)
+  }
+
+  async setAppConnectAddresses (id: string, addresses: string[]): Promise<void> {
+    const payload: SetAppConnectAddressesPayload = {
+      id,
+      addresses
+    }
+
+    await this._rpcCall(MessagingMethods.SET_APP_CONNECT_ADDRESSES, payload)
   }
 
   async rejectAppConnect (id: string): Promise<void> {
@@ -424,8 +457,8 @@ export class PrivateAPIClient {
   // `purpose` keeps the pools apart: 'fundAddress' never hands out the address
   // an unfinished identity registration is waiting on. Defaults to
   // 'registration'.
-  async requestAssetLockFundingAddress (purpose?: RequestAssetLockFundingAddressPayload['purpose']): Promise<RequestAssetLockFundingAddressResponse> {
-    const payload: RequestAssetLockFundingAddressPayload = { purpose }
+  async requestAssetLockFundingAddress (purpose?: RequestAssetLockFundingAddressPayload['purpose'], walletId?: string, network?: NetworkType): Promise<RequestAssetLockFundingAddressResponse> {
+    const payload: RequestAssetLockFundingAddressPayload = { purpose, walletId, network }
 
     return await this._rpcCall(
       MessagingMethods.REQUEST_ASSET_LOCK_FUNDING_ADDRESS,
@@ -445,12 +478,16 @@ export class PrivateAPIClient {
   async registerIdentity (
     assetLockFundingAddress: string,
     assetLockFundingTxid: string,
-    password: string
+    password: string,
+    walletId?: string,
+    network?: NetworkType
   ): Promise<RegisterIdentityResponse> {
     const payload: RegisterIdentityPayload = {
       assetLockFundingAddress,
       assetLockFundingTxid,
-      password
+      password,
+      walletId,
+      network
     }
 
     return await this._rpcCall(MessagingMethods.REGISTER_IDENTITY, payload, BLOCKCHAIN_MESSAGING_TIMEOUT)
@@ -755,6 +792,94 @@ export class PrivateAPIClient {
     return await this._rpcCall(MessagingMethods.WITHDRAW_SHIELDED_TO_CORE, payload, SHIELDED_PROVE_TIMEOUT)
   }
 
+  // The approval screen for an address a website asked for: read what it may be
+  // given, then grant what the user picked or turn the ask down.
+  async getAddressRequest (id: string): Promise<GetAddressRequestResponse> {
+    const payload: GetAddressRequestPayload = { id }
+
+    return await this._rpcCall(MessagingMethods.GET_ADDRESS_REQUEST, payload)
+  }
+
+  async approveAddressRequest (id: string, addresses: string[]): Promise<AddressRequest> {
+    const payload: ApproveAddressRequestPayload = { id, addresses }
+
+    return await this._rpcCall(MessagingMethods.APPROVE_ADDRESS_REQUEST, payload)
+  }
+
+  async rejectAddressRequest (id: string): Promise<AddressRequest> {
+    const payload: RejectAddressRequestPayload = { id }
+
+    return await this._rpcCall(MessagingMethods.REJECT_ADDRESS_REQUEST, payload)
+  }
+
+  // The approval screen for a transaction a website asked this wallet to sign:
+  // read it with what the wallet made of its bytes, then sign or turn it down.
+  async getCoreTransactionSignature (id: string): Promise<GetCoreTransactionSignatureResponse> {
+    const payload: GetCoreTransactionSignaturePayload = { id }
+
+    return await this._rpcCall(MessagingMethods.GET_CORE_TRANSACTION_SIGNATURE, payload)
+  }
+
+  async approveCoreTransactionSignature (id: string, password: string): Promise<CoreTransactionSignature> {
+    const payload: ApproveCoreTransactionSignaturePayload = { id, password }
+
+    return await this._rpcCall(MessagingMethods.APPROVE_CORE_TRANSACTION_SIGNATURE, payload)
+  }
+
+  async rejectCoreTransactionSignature (id: string): Promise<CoreTransactionSignature> {
+    const payload: RejectCoreTransactionSignaturePayload = { id }
+
+    return await this._rpcCall(MessagingMethods.REJECT_CORE_TRANSACTION_SIGNATURE, payload)
+  }
+
+  // The approval screen for a signature a website asked for: read it, then
+  // sign it with the address's key or turn it down.
+  async getMessageSignature (id: string): Promise<MessageSignature> {
+    const payload: GetMessageSignaturePayload = { id }
+
+    return await this._rpcCall(MessagingMethods.GET_MESSAGE_SIGNATURE, payload)
+  }
+
+  async approveMessageSignature (id: string, password: string): Promise<MessageSignature> {
+    const payload: ApproveMessageSignaturePayload = { id, password }
+
+    return await this._rpcCall(MessagingMethods.APPROVE_MESSAGE_SIGNATURE, payload)
+  }
+
+  async rejectMessageSignature (id: string): Promise<MessageSignature> {
+    const payload: RejectMessageSignaturePayload = { id }
+
+    return await this._rpcCall(MessagingMethods.REJECT_MESSAGE_SIGNATURE, payload)
+  }
+
+  // A website's payment request, for the screen where the user confirms it.
+  async getPaymentRequest (id: string): Promise<GetPaymentRequestResponse> {
+    const payload: GetPaymentRequestPayload = { id }
+
+    return await this._rpcCall(MessagingMethods.GET_PAYMENT_REQUEST, payload)
+  }
+
+  async estimatePaymentRequest (id: string, source: PaymentSourceType): Promise<EstimatePaymentRequestResponse> {
+    const payload: EstimatePaymentRequestPayload = { id, source }
+
+    return await this._rpcCall(MessagingMethods.ESTIMATE_PAYMENT_REQUEST, payload)
+  }
+
+  // Pays the request from `source`. The password is needed to sign, not to
+  // finish a payment an earlier attempt already signed. Sized for the slowest
+  // route, which waits on L1.
+  async approvePaymentRequest (id: string, source: PaymentSourceType, confirmedFeeDuffs: string, password?: string): Promise<PaymentRequestResponse> {
+    const payload: ApprovePaymentRequestPayload = { id, source, confirmedFeeDuffs, password }
+
+    return await this._rpcCall(MessagingMethods.APPROVE_PAYMENT_REQUEST, payload, BLOCKCHAIN_MESSAGING_TIMEOUT)
+  }
+
+  async rejectPaymentRequest (id: string): Promise<PaymentRequestResponse> {
+    const payload: RejectPaymentRequestPayload = { id }
+
+    return await this._rpcCall(MessagingMethods.REJECT_PAYMENT_REQUEST, payload)
+  }
+
   async _rpcCall<T>(method: string, payload?: object, timeoutMs: number = MESSAGING_TIMEOUT): Promise<T> {
     const id = generateRandomHex(8)
 
@@ -816,8 +941,8 @@ export class PrivateAPIClient {
   // address, pays it from the wallet's unspent outputs and creates the identity
   // from that deposit. Safe to call again after an interruption - it continues
   // from the deposit already on L1 instead of paying twice.
-  async registerIdentityFromWallet (amountDuffs: string, password: string): Promise<RegisterIdentityFromWalletResponse> {
-    const payload: RegisterIdentityFromWalletPayload = { amountDuffs, password }
+  async registerIdentityFromWallet (amountDuffs: string, password: string, walletId?: string, network?: NetworkType): Promise<RegisterIdentityFromWalletResponse> {
+    const payload: RegisterIdentityFromWalletPayload = { amountDuffs, password, walletId, network }
 
     return await this._rpcCall(MessagingMethods.REGISTER_IDENTITY_FROM_WALLET, payload, BLOCKCHAIN_MESSAGING_TIMEOUT)
   }

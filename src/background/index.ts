@@ -60,6 +60,19 @@ async function handleStorage (request: StorageRequest): Promise<any> {
       return await storage.set(request.key as string, request.value as any)
     case 'remove':
       return await storage.remove(request.key as string)
+    case 'replaceIfUnchanged': {
+      const { key, expected, value } = request
+      if (key == null || expected === undefined || value == null) {
+        throw new Error('Conditional storage replacement requires a key, expected value and replacement')
+      }
+
+      return await navigator.locks.request(key, async () => {
+        const current = await storage.get(key)
+        if (JSON.stringify(current) !== JSON.stringify(expected)) return false
+        await storage.set(key, value)
+        return true
+      })
+    }
     default:
       throw new Error(`Unknown storage op ${String(request.op)}`)
   }
