@@ -21,11 +21,8 @@ export class PublicAPIClient {
       })
   }
 
-  // Named after `signer.getCoreBalance`, which is the only caller. The message
-  // it posts keeps the wallet name: GET_CORE_BALANCE is the backend's own
-  // method, the one the content script asks on this handler's behalf.
   async getCoreBalance (): Promise<CoreBalance> {
-    return await this._rpcCall(MessagingMethods.GET_WALLET_BALANCE)
+    return await this._rpcCall(MessagingMethods.GET_CORE_BALANCE)
   }
 
   async _rpcCall<T>(method: string, payload?: object): Promise<T> {

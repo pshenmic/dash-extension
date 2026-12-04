@@ -154,6 +154,21 @@ Repeating a request with the same transition returns its current status, which i
 
 A transition is accepted only when it deserializes, its owner is granted to the calling origin, it is not already signed, and it fits `MAX_STATE_TRANSITION_SIZE_BASE64` (512 KiB of base64). The extension keeps a bounded number of them per wallet and forgets pending entries after an hour and resolved ones after a day.
 
+### `GET_CORE_BALANCE`
+
+```ts
+// Request payload
+{}
+
+// Response payload
+{
+  balance: string // duffs of the whole Core account
+  network: string
+}
+```
+
+Needs an approved connection. The wallet uses this same method name on its own internal bus, where it is answered with the full account summary; a page is answered with the two fields above and nothing else. The two buses have their own handler tables, so a page cannot reach the wallet's answer.
+
 ### `content-script-ready` event
 
 The content script posts this message, with `type: 'event'`, once it can accept requests. The `window.dashPlatformExtension` global can arrive after it, so don't use this event to detect the global.

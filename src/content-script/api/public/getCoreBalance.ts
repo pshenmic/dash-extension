@@ -15,9 +15,10 @@ import { StorageAdapter } from '../../storage/storageAdapter'
  * crosses back - the wallet's transaction count, its used addresses and the
  * explorer's next free index are its own business, not the website's.
  *
- * It answers GET_WALLET_BALANCE, not GET_CORE_BALANCE: that one is the
- * wallet's own read, the one this handler asks on the website's behalf, and
- * it answers with the whole account summary. Two answers, two methods.
+ * The wallet asks GET_CORE_BALANCE of the backend and is answered with that
+ * whole summary. A website sends the same method name on the page bus and is
+ * answered here, by this narrower contract - the two buses have their own
+ * handler tables, so the name is served once on each and never crosses.
  */
 export class GetCoreBalanceHandler implements PublicAPIHandler {
   readCoreBalance: CoreBalanceReader

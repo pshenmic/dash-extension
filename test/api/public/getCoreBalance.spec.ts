@@ -17,7 +17,7 @@ describe('GetCoreBalanceHandler', () => {
     appConnect: { id: 'abc123', url: 'https://app.example.com', status: AppConnectStatus.approved, identities: [] }
   }
 
-  const event: any = { id: '1', context: 'dash-extension', method: 'GET_WALLET_BALANCE', type: 'request', payload: {} }
+  const event: any = { id: '1', context: 'dash-extension', method: 'GET_CORE_BALANCE', type: 'request', payload: {} }
 
   beforeEach(async () => {
     jest.clearAllMocks()

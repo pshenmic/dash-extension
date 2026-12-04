@@ -51,6 +51,9 @@ export enum MessagingMethods {
   SET_SETTINGS = 'SET_SETTINGS',
   GET_CORE_RECEIVE_ADDRESS = 'GET_CORE_RECEIVE_ADDRESS',
   LIST_CORE_ADDRESSES = 'LIST_CORE_ADDRESSES',
+  // Also a page method: PublicAPI serves it to a connected website, which is
+  // answered with the total and the network alone (CoreBalance), while the
+  // wallet's own call is answered with the whole account summary.
   GET_CORE_BALANCE = 'GET_CORE_BALANCE',
   GET_CORE_TRANSACTIONS = 'GET_CORE_TRANSACTIONS',
   SEND_CORE_TRANSACTION = 'SEND_CORE_TRANSACTION',
@@ -82,12 +85,10 @@ export enum MessagingMethods {
   WITHDRAW_SHIELDED_TO_CORE = 'WITHDRAW_SHIELDED_TO_CORE',
 
   // public
+  // GET_CORE_BALANCE is page-reachable too, declared above with the wallet's
+  // own Core methods.
   CONNECT_APP = 'CONNECT_APP',
   REQUEST_STATE_TRANSITION_APPROVAL = 'REQUEST_STATE_TRANSITION_APPROVAL',
-  // The Core balance a connected website may read: the total and the network,
-  // and nothing else. GET_CORE_BALANCE above is the wallet's own read of the
-  // same sum, which also carries the account summary the website never sees.
-  GET_WALLET_BALANCE = 'GET_WALLET_BALANCE',
   GET_AVAILABLE_IDENTITIES = 'GET_AVAILABLE_IDENTITIES',
 
   // internal

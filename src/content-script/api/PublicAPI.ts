@@ -22,12 +22,10 @@ import type { CoreBalanceReader } from '../../types/CoreBalanceReader'
  * content script shares the website's document and never has it, so the import
  * itself throws.
  *
- * Business logic stays here. The one thing that genuinely needs the SDK —
- * decoding a serialized state transition into its owner and unsigned hash —
- * is asked of the offscreen document through `inspectStateTransition` (see
- * backend/inspectStateTransition.ts). The values that come back are the
- * extension's own decode,
- * so the grant check below still cannot be steered by the page.
+ * Website authorization and response filtering stay here. SDK-dependent
+ * transition inspection and Core balance reads run in the offscreen backend
+ * through the supplied readers. Transition ownership comes from the extension's
+ * own decode, so the grant check cannot be steered by the page.
  */
 export class PublicAPI {
   storageAdapter: StorageAdapter
@@ -54,7 +52,7 @@ export class PublicAPI {
     this.handlers = {
       [MessagingMethods.CONNECT_APP]: new ConnectAppHandler(appConnectRepository, identitiesRepository, this.walletRepository, storageAdapter),
       [MessagingMethods.REQUEST_STATE_TRANSITION_APPROVAL]: new RequestStateTransitionApprovalHandler(this.stateTransitionsRepository, inspectStateTransition),
-      [MessagingMethods.GET_WALLET_BALANCE]: new GetCoreBalanceHandler(readCoreBalance, storageAdapter)
+      [MessagingMethods.GET_CORE_BALANCE]: new GetCoreBalanceHandler(readCoreBalance, storageAdapter)
     }
   }
 
