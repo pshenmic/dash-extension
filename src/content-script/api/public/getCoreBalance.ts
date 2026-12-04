@@ -1,6 +1,6 @@
 import { PublicAPIContext, PublicAPIHandler } from '../PublicAPIHandler'
 import { EventData } from '../../../types/EventData'
-import { GetWalletBalanceResponse } from '../../../types/messages/response/GetWalletBalanceResponse'
+import { CoreBalance } from '../../../types/CoreBalance'
 import { EmptyPayload } from '../../../types/messages/payloads/EmptyPayload'
 import type { CoreBalanceReader } from '../../../types/CoreBalanceReader'
 import { StorageAdapter } from '../../storage/storageAdapter'
@@ -28,7 +28,7 @@ export class GetCoreBalanceHandler implements PublicAPIHandler {
     this.storageAdapter = storageAdapter
   }
 
-  async handle (event: EventData, context: PublicAPIContext): Promise<GetWalletBalanceResponse> {
+  async handle (event: EventData, context: PublicAPIContext): Promise<CoreBalance> {
     const { balance } = await this.readCoreBalance()
 
     return {

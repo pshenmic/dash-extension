@@ -64,9 +64,7 @@ export class ExtensionSigner {
    * origin the user has not connected is refused like any other method.
    */
   async getCoreBalance (): Promise<CoreBalance> {
-    const { balance, network } = await this.publicAPIClient.getCoreBalance()
-
-    return { balance, network }
+    return await this.publicAPIClient.getCoreBalance()
   }
 
   async signAndBroadcast (stateTransition: string): Promise<SignedStateTransitionData> {

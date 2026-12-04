@@ -3,7 +3,7 @@ import { EventData } from './EventData'
 import { MessagingMethods } from './enums/MessagingMethods'
 import { ConnectAppResponse } from './messages/response/ConnectAppResponse'
 import { RequestStateTransitionApprovalResponse } from './messages/response/RequestStateTransitionApprovalResponse'
-import { GetWalletBalanceResponse } from './messages/response/GetWalletBalanceResponse'
+import { CoreBalance } from './CoreBalance'
 import { generateRandomHex } from '../utils/random'
 
 export class PublicAPIClient {
@@ -24,7 +24,7 @@ export class PublicAPIClient {
   // Named after `signer.getCoreBalance`, which is the only caller. The message
   // it posts keeps the wallet name: GET_CORE_BALANCE is the backend's own
   // method, the one the content script asks on this handler's behalf.
-  async getCoreBalance (): Promise<GetWalletBalanceResponse> {
+  async getCoreBalance (): Promise<CoreBalance> {
     return await this._rpcCall(MessagingMethods.GET_WALLET_BALANCE)
   }
 
