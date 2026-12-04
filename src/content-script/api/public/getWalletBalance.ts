@@ -6,7 +6,8 @@ import type { WalletBalanceReader } from '../../../types/WalletBalanceReader'
 import { StorageAdapter } from '../../storage/storageAdapter'
 
 /**
- * How much the wallet holds on L1, for a website that was granted a connection.
+ * How much the wallet holds on Core, for a website that was granted a connection.
+ * This is what `signer.getCoreBalance` calls.
  *
  * The sum is not computed here: it comes from the account's extended public key
  * and the explorer's gap scan, and this scope has no SDK to derive with, so it

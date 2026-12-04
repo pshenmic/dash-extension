@@ -58,11 +58,13 @@ export class ExtensionSigner {
   }
 
   /**
-   * How much the wallet holds on L1, in duffs. Needs an approved connection:
-   * an origin the user has not connected is refused like any other method.
+   * How much the wallet holds on Core, in duffs. Named after the layer because
+   * the wallet also holds credits on Platform and notes in its shielded pool,
+   * and those are read by their own methods. Needs an approved connection: an
+   * origin the user has not connected is refused like any other method.
    */
-  async getBalance (): Promise<WalletBalance> {
-    const { balance, network } = await this.publicAPIClient.getWalletBalance()
+  async getCoreBalance (): Promise<WalletBalance> {
+    const { balance, network } = await this.publicAPIClient.getCoreBalance()
 
     return { balance, network }
   }
