@@ -38,9 +38,9 @@ Asks to connect the current origin. Opens an approval popup if the origin has no
 ## `signer.getCoreBalance()`
 
 ```ts
-getCoreBalance (): Promise<WalletBalance>
+getCoreBalance (): Promise<CoreBalance>
 
-interface WalletBalance {
+interface CoreBalance {
   balance: string // duffs of the whole wallet account
   network: string
 }

@@ -1,4 +1,4 @@
-import { GetWalletBalanceHandler } from '../../../src/content-script/api/public/getWalletBalance'
+import { GetCoreBalanceHandler } from '../../../src/content-script/api/public/getCoreBalance'
 import { MemoryStorageAdapter } from '../../../src/content-script/storage/memoryStorageAdapter'
 import { StorageAdapter } from '../../../src/content-script/storage/storageAdapter'
 import { AppConnectStatus } from '../../../src/types/enums/AppConnectStatus'
@@ -7,10 +7,10 @@ import { AppConnectStatus } from '../../../src/types/enums/AppConnectStatus'
 // its own: no SDK, no network - the sum arrives from the backend, which is what
 // the reader stands for here. Who may ask at all is PublicAPI's authorization,
 // covered in appConnectPermissions.spec.
-describe('GetWalletBalanceHandler', () => {
+describe('GetCoreBalanceHandler', () => {
   let storage: StorageAdapter
-  let readWalletBalance: jest.Mock
-  let handler: GetWalletBalanceHandler
+  let readCoreBalance: jest.Mock
+  let handler: GetCoreBalanceHandler
 
   const context: any = {
     origin: 'https://app.example.com',
@@ -25,8 +25,8 @@ describe('GetWalletBalanceHandler', () => {
     storage = new MemoryStorageAdapter()
     await storage.set('network', 'testnet')
 
-    readWalletBalance = jest.fn(async () => ({ balance: '123456789' }))
-    handler = new GetWalletBalanceHandler(readWalletBalance as any, storage)
+    readCoreBalance = jest.fn(async () => ({ balance: '123456789' }))
+    handler = new GetCoreBalanceHandler(readCoreBalance as any, storage)
   })
 
   it('answers with the total and the network it is on', async () => {
@@ -36,14 +36,14 @@ describe('GetWalletBalanceHandler', () => {
   it('computes nothing itself: the sum is the backend\'s', async () => {
     await handler.handle(event, context)
 
-    expect(readWalletBalance).toHaveBeenCalledTimes(1)
-    expect(readWalletBalance).toHaveBeenCalledWith()
+    expect(readCoreBalance).toHaveBeenCalledTimes(1)
+    expect(readCoreBalance).toHaveBeenCalledWith()
   })
 
   it('carries the total and the network, and nothing else about the wallet', async () => {
     // The private read behind it also knows the transaction count, the used
     // addresses and the explorer's next free index. None of that is a website's.
-    readWalletBalance.mockResolvedValue({
+    readCoreBalance.mockResolvedValue({
       balance: '7',
       received: '100',
       sent: '93',
@@ -56,7 +56,7 @@ describe('GetWalletBalanceHandler', () => {
   })
 
   it('lets a backend failure through rather than reporting a zero balance', async () => {
-    readWalletBalance.mockRejectedValue(new Error('Core xpub is not initialized'))
+    readCoreBalance.mockRejectedValue(new Error('Core xpub is not initialized'))
 
     await expect(handler.handle(event, context)).rejects.toThrow('Core xpub is not initialized')
   })

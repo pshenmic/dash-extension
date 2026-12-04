@@ -9,7 +9,7 @@ import {
 import { ConnectAppResponse } from '../types/messages/response/ConnectAppResponse'
 import { WalletInfo } from '../types/WalletInfo'
 import { SignedStateTransitionData } from '../types/SignedStateTransitionData'
-import { WalletBalance } from '../types/WalletBalance'
+import { CoreBalance } from '../types/CoreBalance'
 
 export class ExtensionSigner {
   publicAPIClient: PublicAPIClient
@@ -63,7 +63,7 @@ export class ExtensionSigner {
    * and those are read by their own methods. Needs an approved connection: an
    * origin the user has not connected is refused like any other method.
    */
-  async getCoreBalance (): Promise<WalletBalance> {
+  async getCoreBalance (): Promise<CoreBalance> {
     const { balance, network } = await this.publicAPIClient.getCoreBalance()
 
     return { balance, network }

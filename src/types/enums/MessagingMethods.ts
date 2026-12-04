@@ -84,6 +84,9 @@ export enum MessagingMethods {
   // public
   CONNECT_APP = 'CONNECT_APP',
   REQUEST_STATE_TRANSITION_APPROVAL = 'REQUEST_STATE_TRANSITION_APPROVAL',
+  // The Core balance a connected website may read: the total and the network,
+  // and nothing else. GET_CORE_BALANCE above is the wallet's own read of the
+  // same sum, which also carries the account summary the website never sees.
   GET_WALLET_BALANCE = 'GET_WALLET_BALANCE',
   GET_AVAILABLE_IDENTITIES = 'GET_AVAILABLE_IDENTITIES',
 

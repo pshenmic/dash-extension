@@ -55,13 +55,13 @@ export async function initApp (): Promise<void> {
   // The balance of the whole account, summed from the explorer's gap scan over
   // the Core xpub - neither of which this scope can touch. Only the total is
   // handed to the public layer.
-  const readWalletBalance = async (): Promise<{ balance: string }> => {
+  const readCoreBalance = async (): Promise<{ balance: string }> => {
     const { balance }: GetCoreBalanceResponse = await askBackend(MessagingMethods.GET_CORE_BALANCE)
 
     return { balance }
   }
 
-  const publicAPI = new PublicAPI(extensionStorageAdapter, inspectStateTransition, readWalletBalance)
+  const publicAPI = new PublicAPI(extensionStorageAdapter, inspectStateTransition, readCoreBalance)
 
   publicAPI.listen()
 

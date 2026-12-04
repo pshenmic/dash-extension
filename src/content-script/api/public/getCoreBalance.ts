@@ -2,7 +2,7 @@ import { PublicAPIContext, PublicAPIHandler } from '../PublicAPIHandler'
 import { EventData } from '../../../types/EventData'
 import { GetWalletBalanceResponse } from '../../../types/messages/response/GetWalletBalanceResponse'
 import { EmptyPayload } from '../../../types/messages/payloads/EmptyPayload'
-import type { WalletBalanceReader } from '../../../types/WalletBalanceReader'
+import type { CoreBalanceReader } from '../../../types/CoreBalanceReader'
 import { StorageAdapter } from '../../storage/storageAdapter'
 
 /**
@@ -14,18 +14,22 @@ import { StorageAdapter } from '../../storage/storageAdapter'
  * is asked of the backend the same way a transition decode is. Only the total
  * crosses back - the wallet's transaction count, its used addresses and the
  * explorer's next free index are its own business, not the website's.
+ *
+ * It answers GET_WALLET_BALANCE, not GET_CORE_BALANCE: that one is the
+ * wallet's own read, the one this handler asks on the website's behalf, and
+ * it answers with the whole account summary. Two answers, two methods.
  */
-export class GetWalletBalanceHandler implements PublicAPIHandler {
-  readWalletBalance: WalletBalanceReader
+export class GetCoreBalanceHandler implements PublicAPIHandler {
+  readCoreBalance: CoreBalanceReader
   storageAdapter: StorageAdapter
 
-  constructor (readWalletBalance: WalletBalanceReader, storageAdapter: StorageAdapter) {
-    this.readWalletBalance = readWalletBalance
+  constructor (readCoreBalance: CoreBalanceReader, storageAdapter: StorageAdapter) {
+    this.readCoreBalance = readCoreBalance
     this.storageAdapter = storageAdapter
   }
 
   async handle (event: EventData, context: PublicAPIContext): Promise<GetWalletBalanceResponse> {
-    const { balance } = await this.readWalletBalance()
+    const { balance } = await this.readCoreBalance()
 
     return {
       balance,

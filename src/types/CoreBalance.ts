@@ -1,4 +1,4 @@
-export interface WalletBalance {
+export interface CoreBalance {
   // Duffs, as a string: bigint does not cross the messaging boundary.
   balance: string
   network: string
