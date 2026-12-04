@@ -26,7 +26,7 @@ export default function PaymentApprovalScreen ({ id }: ApprovalScreenProps): Rea
   }
 
   const { request, sources, contextChanged } = data
-  const { address, amountDuffs, feeDuffs, origin, status, transactions } = request
+  const { address, amountDuffs, feeDuffs, fromAddress, origin, status, transactions } = request
   const processing = status === PaymentRequestStatus.processing
   const completed = status === PaymentRequestStatus.completed
   const signed = processing && transactions.length > 0
@@ -41,6 +41,9 @@ export default function PaymentApprovalScreen ({ id }: ApprovalScreenProps): Rea
 
   const review = (
     <div className='flex flex-col gap-1.5'>
+      {fromAddress != null && (
+        <SummaryRow compact label='Pay from' value={<Identifier size='xs' linesAdjustment={false} className='min-w-0 break-all'>{fromAddress}</Identifier>} />
+      )}
       <SummaryRow compact label='Recipient' value={<Identifier size='xs' linesAdjustment={false} className='min-w-0 break-all'>{address}</Identifier>} />
       <SummaryRow compact label='Amount' value={formatDuffs(amountDuffs)} />
     </div>
@@ -66,6 +69,7 @@ export default function PaymentApprovalScreen ({ id }: ApprovalScreenProps): Rea
         title={title}
         id={id}
         origin={origin}
+        fromAddress={fromAddress}
         sources={sources}
         notice={notice}
         refresh={refresh}

@@ -176,7 +176,7 @@ Asks the user to share wallet addresses for a specific purpose after connecting.
 
 **Resolves** with the addresses that were granted, and nothing else. No balance crosses this boundary: the figures that help the user choose stay on the approval screen. Read the outputs of a granted address from a block explorer, the same way a Bitcoin site works with a PSBT.
 
-A `send` grant is what you build a transaction from, for the wallet to sign. If the wallet is to pay instead, you do not need an address at all - it picks the outputs itself.
+Use the returned `send` addresses to build a transaction for `signCoreTransaction`, or pass one as `fromAddress` to [`requestSendPayment()`](#dashplatformextensionrequestsendpayment). Omit `fromAddress` if the wallet can pick inputs from the whole account. The user confirms each signature or payment separately.
 
 `receive` never offers a change address: that address is handed to a payer, and change is not for that. `send` does offer them, because that is where a used wallet keeps most of its money, and because a transaction you build spending an output carries that output's address anyway. Send the change of a transaction you build back to one of the addresses you were granted.
 

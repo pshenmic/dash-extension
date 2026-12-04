@@ -13,10 +13,23 @@ const sourceLabel: Record<PaymentSourceType, string> = {
   orchard: 'Shielded balance'
 }
 
+function describeFundingError (message: string | null, fromAddress: string | null): string | null {
+  if (message == null || fromAddress == null) return null
+
+  if (message === `Core address ${fromAddress} has no unspent outputs`) return 'This address has no spendable DASH.'
+  if (message === 'Source address not found in this wallet') return 'The address this site chose does not belong to this wallet.'
+
+  const amounts = /^Insufficient funds: (\d+) duffs available across \d+ unspent outputs?, need (\d+) duffs plus fee\b/.exec(message)
+  if (amounts == null) return null
+
+  return `This address has ${formatDuffs(amounts[1])} available. The payment needs ${formatDuffs(amounts[2])} plus the network fee.`
+}
+
 interface PaymentConfirmationProps {
   title: string
   id: string
   origin: string
+  fromAddress: string | null
   sources: PaymentSourceType[]
   notice?: string | null
   children: React.ReactNode
@@ -25,9 +38,10 @@ interface PaymentConfirmationProps {
   approve: (source: PaymentSourceType, feeDuffs: string, password: string) => Promise<void>
 }
 
-export function PaymentConfirmation ({ title, id, origin, sources, notice, children, refresh, cancel, approve }: PaymentConfirmationProps): React.JSX.Element {
+export function PaymentConfirmation ({ title, id, origin, fromAddress, sources, notice = null, children, refresh, cancel, approve }: PaymentConfirmationProps): React.JSX.Element {
   const api = useExtensionAPI()
   const [selected, select] = useState(sources[0])
+  const [refreshingQuote, setRefreshingQuote] = useState(false)
   const source = sources.includes(selected) ? selected : sources[0]
   const [estimate, load] = useAsyncState<EstimatePaymentRequestResponse>(null, { initialLoading: true })
   const estimateFee = useCallback(async () => {
@@ -37,9 +51,20 @@ export function PaymentConfirmation ({ title, id, origin, sources, notice, child
   useEffect(() => { void estimateFee() }, [estimateFee])
 
   const quote = estimate.data?.source === source ? estimate.data : null
+  const estimateNotice = describeFundingError(estimate.error, fromAddress) ?? estimate.error
+  const previousFundingError = describeFundingError(notice, fromAddress)
+  const paymentNotice = previousFundingError != null && quote != null
+    ? 'The payment was not sent. Review it and confirm it again.'
+    : previousFundingError ?? notice
+  const showRefresh = refreshingQuote || estimate.error != null
   const refreshQuote = async (): Promise<void> => {
-    await refresh()
-    await estimateFee()
+    setRefreshingQuote(true)
+    try {
+      await refresh()
+      await estimateFee()
+    } finally {
+      setRefreshingQuote(false)
+    }
   }
 
   return (
@@ -47,22 +72,25 @@ export function PaymentConfirmation ({ title, id, origin, sources, notice, child
       title={title}
       showLogo
       origin={origin}
-      notice={estimate.error ?? notice}
-      approve={async password => {
-        if (quote == null) return
-        await approve(source, quote.feeDuffs, password).catch(async error => {
-          await estimateFee()
-          throw error
-        })
-      }}
-      approveLabel='Send payment'
+      notice={estimateNotice ?? paymentNotice}
+      approve={showRefresh
+        ? undefined
+        : async password => {
+          if (quote == null) return
+          await approve(source, quote.feeDuffs, password).catch(async (error: unknown) => {
+            await estimateFee()
+            if (error instanceof Error && describeFundingError(error.message, fromAddress) != null) return
+            throw error
+          })
+        }}
+      approveLabel='Send'
       approvingLabel='Sending…'
       approvalDisabled={quote == null || estimate.loading}
       cancel={cancel}
-      refresh={estimate.error != null ? refreshQuote : undefined}
+      refresh={showRefresh ? refreshQuote : undefined}
     >
       {children}
-      {sources.length === 1
+      {fromAddress == null && (sources.length === 1
         ? <SummaryRow compact label='Pay from' value={sourceLabel[source]} />
         : (
           <label className='flex items-center justify-between gap-3 text-sm'>
@@ -76,7 +104,7 @@ export function PaymentConfirmation ({ title, id, origin, sources, notice, child
               {sources.map(value => <option key={value} value={value}>{sourceLabel[value]}</option>)}
             </select>
           </label>
-          )}
+          ))}
       {(estimate.loading || (quote == null && estimate.error == null)) &&
         <Text size='sm' dim role='status'>Estimating network fee…</Text>}
       {quote != null && (

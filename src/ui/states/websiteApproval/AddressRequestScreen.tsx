@@ -78,7 +78,7 @@ export default function AddressRequestScreen ({ id }: ApprovalScreenProps): Reac
       description={pending
         ? receiving
           ? 'Share an address where this site can send you DASH.'
-          : 'Share addresses the site can use to prepare a DASH transaction for your approval.'
+          : 'Share addresses the site can use for a DASH payment you’ll approve separately.'
         : undefined}
       status={statuses[request.status]}
       centerStatus

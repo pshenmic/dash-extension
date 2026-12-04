@@ -196,7 +196,7 @@ const [receivingAddress] = await signer.requestAddress('receive')
 const sendingAddresses = await signer.requestAddress('send')
 ```
 
-`receive` offers one address for a payout or refund. `send` lets the user choose addresses with spendable funds for your site to build a transaction from. A pending request opens an approval window and resolves with the addresses the user shares. Repeating the same type for the same site, wallet and network within three minutes of a decision reuses that decision.
+`receive` offers one address for a payout or refund. `send` lets the user share addresses with spendable funds. Use those addresses to build an unsigned transaction, or pass one as `fromAddress` when requesting a payment. A pending request opens an approval window and resolves with the addresses the user shares. Repeating the same type for the same site, wallet and network within three minutes of a decision reuses that decision.
 
 ### Read the wallet balance
 
@@ -236,7 +236,7 @@ async function signCorePayment (unsignedHex) {
 }
 ```
 
-Build the unsigned transaction on the active network. Every input must reference an unspent output owned by the connected wallet. Include the recipient output and any change output when building the transaction. The extension checks the inputs and shows the decoded outputs and fee before signing.
+Build the unsigned transaction on the active network using unspent outputs from the shared sending addresses. Every input must reference an unspent output owned by the connected wallet. Include the recipient output and any change output when building the transaction. The extension checks the inputs and shows the decoded outputs and fee before signing.
 
 The method returns `{ signedHex, txid }`. Your dApp is responsible for broadcasting `signedHex` if it wants the transaction sent.
 
@@ -245,10 +245,12 @@ To retry Core signing after a rejection, call `signCoreTransaction()` again from
 ### Request a payment
 
 ```js
-async function payRecipient (recipientAddress) {
+// Pass a previously shared sending address on the Pay click if a specific source is required.
+async function payRecipient (recipientAddress, fromAddress) {
   const payment = await window.dashPlatformExtension.requestSendPayment({
     address: recipientAddress,
-    amountDuffs: '11111' // 0.00011111 DASH
+    amountDuffs: '11111', // 0.00011111 DASH
+    fromAddress
   })
 
   if (payment.delivery === 'sent') {
@@ -262,7 +264,9 @@ async function payRecipient (recipientAddress) {
 
 Use a Core recipient address on the wallet's active network. The supported route pays the recipient from the Core balance. Pass a positive integer string without leading zeros, greater than 546 duffs and at most 2,100,000,000,000,000 duffs. The recipient receives `amountDuffs` and the sender pays the fee on top.
 
-The extension selects the inputs, calculates the fee and change, and broadcasts after approval. The current Core route returns `delivery: 'sent'` once the transaction is broadcast or already known to the network. Use the `txid` of the `type: 'core'` entry in `transactions` to track confirmations. The shared result type reserves `delivery: 'queued'` for routes that pay the recipient later.
+Pass one address from `requestAddress('send')` as `fromAddress` to fund the payment from that address alone. The approval shows that address, the recipient, the amount, the network fee and the total. If the address cannot cover the amount and fee, the payment cannot proceed from it. Omit `fromAddress` to let the wallet choose inputs across the Core account.
+
+The extension calculates the fee and change, and broadcasts after approval. The current Core route returns `delivery: 'sent'` once the transaction is broadcast or already known to the network. Use the `txid` of the `type: 'core'` entry in `transactions` to track confirmations. The shared result type reserves `delivery: 'queued'` for routes that pay the recipient later.
 
 Each call creates a separate payment request. If communication with the extension fails after the confirmation window opens, check the payment's outcome before asking the user to pay again. The user may have approved it between status checks. The helper handles status polling and cancellation of unconfirmed requests.
 
@@ -422,7 +426,7 @@ declare global {
   interface Window {
     dashPlatformExtension?: {
       signer: ExtensionSigner
-      requestSendPayment: (params: { address: string, amountDuffs: string }) => Promise<SendPaymentResult>
+      requestSendPayment: (params: { address: string, amountDuffs: string, fromAddress?: string }) => Promise<SendPaymentResult>
     }
   }
 }
@@ -446,7 +450,8 @@ declare global {
 2. Connect and approve with a Core-only wallet. Expect no addresses in the first connection response. Call `connect()` again and verify that approval is restored without a popup.
 3. Ask for a receiving address and approve it. Ask for sending addresses and select the ones to spend from. Check that the site receives exactly what was shared. Disconnect the site in Connected Websites and verify that connecting prompts again.
 4. Read the balance and verify the network. Sign a message with a shared Core address and verify the signature. Approve an unsigned transaction built with a UTXO from one of the shared sending addresses and check the returned `signedHex` and `txid`.
-5. Reject a payment request. Then send a small Testnet payment to a Core address you control and look up the returned transaction ID in a Testnet Core explorer.
+5. Reject a payment request. Then send a small Testnet payment to a Core address you control with one shared sending address as `fromAddress`. Verify that **Pay from** shows that address and that every input in the explorer belongs to it. Repeat without a source and verify that the prompt shows **Core balance**.
+6. With more DASH elsewhere in the wallet, request a payment that exceeds the selected address's balance. Verify that the popup explains the shortfall and blocks the send. Try again with an amount the address can cover.
 
 ## Using your own SDK
 
