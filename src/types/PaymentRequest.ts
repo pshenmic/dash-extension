@@ -28,6 +28,10 @@ export interface PaymentRequest {
   addressType: PaymentAddressType
   // What the recipient receives, in duffs. Fees come on top.
   amountDuffs: string
+  // The Core address the payment must come out of, as the website asked. Bound
+  // here at creation like the address and the amount: what the user confirms on
+  // the screen is what is spent. Null means the wallet picks inputs itself.
+  fromAddress: string | null
   status: PaymentRequestStatus
   createdAt: number
   // Set when the user confirms.

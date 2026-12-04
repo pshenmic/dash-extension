@@ -61,6 +61,7 @@ describe('Core to Core payment route', () => {
     address: RECIPIENT,
     addressType: 'core',
     amountDuffs: '10000',
+    fromAddress: null,
     status: PaymentRequestStatus.processing,
     createdAt: Date.now(),
     source: 'core',
@@ -127,6 +128,44 @@ describe('Core to Core payment route', () => {
     expect(transaction.outputs[0].script.bytes()).toEqual(coreAddressToScript(RECIPIENT, 'testnet').bytes())
     // The fee comes out of the change, not out of what the recipient gets.
     expect(transaction.outputs[1].satoshis).toBe(100_000n - 10_000n - FEE)
+  })
+
+  describe('when the request names an address to spend from', () => {
+    it('reads the outputs of that address alone', async () => {
+      await route.quote(request({ fromAddress: RECEIVING[0] }), context())
+
+      expect(coreExplorer.getAddressesUtxos).toHaveBeenCalledWith([RECEIVING[0]], 'testnet')
+    })
+
+    it('funds the transaction from it and still sends change to the wallet', async () => {
+      const prepared = await route.prepare(request({ fromAddress: RECEIVING[0] }), context(), 'password')
+      const [recorded] = prepared.transactions as any[]
+      const transaction = Transaction.fromBytes(hexToBytes(recorded.hex))
+
+      expect(transaction.outputs[0].satoshis).toBe(10_000n)
+      expect(transaction.outputs[1].script.bytes()).toEqual(coreAddressToScript(CHANGE[1], 'testnet').bytes())
+    })
+
+    it('names the address when its outputs do not cover the payment', async () => {
+      coreExplorer.getAddressesUtxos.mockResolvedValue([
+        { txid: 'a'.repeat(64), vout: 0, amount: 5_000n, address: RECEIVING[0] }
+      ])
+
+      await expect(route.quote(request({ fromAddress: RECEIVING[0] }), context()))
+        .rejects.toThrow(`Insufficient funds: 5000 duffs available across 1 unspent output, need 10000 duffs plus fee on ${RECEIVING[0]}`)
+    })
+
+    it('says so when the address holds nothing at all', async () => {
+      coreExplorer.getAddressesUtxos.mockResolvedValue([])
+
+      await expect(route.quote(request({ fromAddress: RECEIVING[1] }), context()))
+        .rejects.toThrow(`Core address ${RECEIVING[1]} has no unspent outputs`)
+    })
+
+    it('refuses an address this wallet does not derive', async () => {
+      await expect(route.quote(request({ fromAddress: 'yQLB9TWhrhH2AexCwFqHDMF1DiFE4KgPRD' }), context()))
+        .rejects.toThrow('Source address not found in this wallet')
+    })
   })
 
   it('sends the recorded bytes, and the very same bytes again on a repeat', async () => {

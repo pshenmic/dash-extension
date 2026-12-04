@@ -18,6 +18,9 @@ import { installWebLocks } from '../../helpers/webLocks'
 const PASSWORD = 'test'
 const MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
 const RECIPIENT = 'yVUKAMNURsDaGB4GFZgJUmYBoBJTW32stY'
+// Only parsed here: whether an address is one of the wallet's own is checked
+// where its outputs are read, which the route's own tests cover.
+const SOURCE = 'yQLB9TWhrhH2AexCwFqHDMF1DiFE4KgPRD'
 const AMOUNT = '10000000'
 
 const json = (body: unknown): any => ({ ok: true, status: 200, json: async () => body })
@@ -202,6 +205,36 @@ describe('a website asks to be paid', () => {
     await expect(requestPayment({ amountDuffs: 10000000 })).rejects.toThrow('amountDuffs must be a positive integer string of duffs')
     await expect(requestPayment({ amountDuffs: '546' })).rejects.toThrow('greater than 546 duffs')
     await expect(requestPayment({ address: 'XmainnetAddressThatIsNotValid' })).rejects.toThrow('is not a valid Core, Platform or Orchard address')
+  })
+
+  describe('when the website names an address to pay from', () => {
+    // What a website does with an address granted by requestAddress('send'):
+    // the coins the user agreed to expose are the coins that move.
+    it('keeps it on the request, for the confirmation screen to show', async () => {
+      const { id } = await requestPayment({ fromAddress: SOURCE })
+
+      const { request } = await privateAPIClient.getPaymentRequest(id)
+
+      expect(request.fromAddress).toBe(SOURCE)
+    })
+
+    it('leaves it empty when the website names none', async () => {
+      const { id } = await requestPayment()
+
+      const { request } = await privateAPIClient.getPaymentRequest(id)
+
+      expect(request.fromAddress).toBeNull()
+    })
+
+    it('refuses an address that is not a Core one', async () => {
+      await expect(requestPayment({ fromAddress: 'yVUKAMNURsDaGB4GFZgJUmYBoBJTW32st' }))
+        .rejects.toThrow('is not a valid Core, Platform or Orchard address')
+    })
+
+    it('refuses an empty address rather than treating it as none', async () => {
+      await expect(requestPayment({ fromAddress: '' }))
+        .rejects.toThrow('fromAddress must be a non-empty Core address when provided')
+    })
   })
 
   it('rejects the request when the website closes the window first', async () => {

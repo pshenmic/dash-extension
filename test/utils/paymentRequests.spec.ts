@@ -20,6 +20,7 @@ const request = (overrides: Partial<PaymentRequest> = {}): PaymentRequest => ({
   address: 'yVUKAMNURsDaGB4GFZgJUmYBoBJTW32stY',
   addressType: 'core',
   amountDuffs: '10000000',
+  fromAddress: null,
   status: PaymentRequestStatus.pending,
   createdAt: 1_000,
   source: null,

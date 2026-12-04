@@ -50,6 +50,7 @@ describe('APPROVE_PAYMENT_REQUEST', () => {
       address: 'yVUKAMNURsDaGB4GFZgJUmYBoBJTW32stY',
       addressType: 'core',
       amountDuffs: '10000000',
+      fromAddress: null,
       status: PaymentRequestStatus.pending,
       createdAt: Date.now(),
       source: null,
