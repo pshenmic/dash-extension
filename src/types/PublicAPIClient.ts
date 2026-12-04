@@ -34,8 +34,8 @@ export class PublicAPIClient {
   // last two answer to the origin that made the request rather than to a live
   // connection, so a website can see a payment through after the user switches
   // wallet or disconnects it.
-  async requestSendPayment (address: string, amountDuffs: string): Promise<RequestSendPaymentResponse> {
-    const payload: RequestSendPaymentPayload = { address, amountDuffs }
+  async requestSendPayment (address: string, amountDuffs: string, fromAddress?: string): Promise<RequestSendPaymentResponse> {
+    const payload: RequestSendPaymentPayload = { address, amountDuffs, fromAddress }
 
     return await this._rpcCall(MessagingMethods.REQUEST_SEND_PAYMENT, payload)
   }

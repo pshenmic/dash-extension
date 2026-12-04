@@ -3,7 +3,7 @@ import { DashPlatformSDK } from 'dash-platform-sdk'
 import { Wallet } from '../../types/Wallet'
 import { CoreAddressChain } from '../../types/enums/CoreAddressChain'
 import { CoreAddressEntry, deriveCoreAddressesFromXpub, deriveCoreAddressKeyAtIndex } from '../../utils/coreAddresses'
-import { buildCoreTransfer, CoreTransferOutput, maxCoreSpend, selectCoreUtxos } from '../../utils/coreTransfer'
+import { buildCoreTransfer, CoreTransferOutput, CoreUtxoSelection, maxCoreSpend, selectCoreUtxos } from '../../utils/coreTransfer'
 import { deriveWalletHdKey, hexToBytes } from '../../utils'
 import { CoreWalletUtxo } from './CoreExplorerService'
 import { CoreUtxosService } from './CoreUtxosService'
@@ -137,7 +137,20 @@ export class CoreSpendService {
       : outputs
 
     const amountDuffs = effectiveOutputs.reduce((sum, output) => sum + output.amountDuffs, 0n)
-    const selection = selectCoreUtxos(spendable, amountDuffs, effectiveOutputs.length)
+
+    let selection: CoreUtxoSelection
+
+    try {
+      selection = selectCoreUtxos(spendable, amountDuffs, effectiveOutputs.length)
+    } catch (e) {
+      // Say which address fell short. Without this the caller is told the
+      // account is short, when the account may hold plenty elsewhere.
+      if (fromAddress == null) {
+        throw e
+      }
+
+      throw new Error(`${e instanceof Error ? e.message : String(e)} on ${fromAddress}`)
+    }
 
     // Change goes to the next free address on the internal chain unless the
     // caller names one of ours. Two sends in a row can reuse it: the explorer

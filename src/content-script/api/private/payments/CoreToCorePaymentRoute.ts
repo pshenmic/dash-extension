@@ -12,6 +12,11 @@ const ACCOUNT = 0
 // the same coin selection and signing SEND_CORE_TRANSACTION runs. The
 // recipient's output carries exactly the requested amount and the fee comes out
 // of the change.
+//
+// A request that names `fromAddress` is funded from that address alone, which is
+// what a website spends with after `requestAddress('send')`. Change still goes
+// to the wallet's own internal chain: it is the wallet's money, not the
+// website's business.
 export class CoreToCorePaymentRoute implements PaymentRoute {
   source = 'core' as const
   recipient = 'core' as const
@@ -29,7 +34,8 @@ export class CoreToCorePaymentRoute implements PaymentRoute {
       wallet: context.wallet,
       xpub: await this.getXpub(context),
       account: ACCOUNT,
-      outputs: [{ address: request.address, amountDuffs: BigInt(request.amountDuffs) }]
+      outputs: [{ address: request.address, amountDuffs: BigInt(request.amountDuffs) }],
+      fromAddress: request.fromAddress ?? undefined
     })
 
     return { amountDuffs: plan.amountDuffs, feeDuffs: plan.feeDuffs }
@@ -41,6 +47,7 @@ export class CoreToCorePaymentRoute implements PaymentRoute {
       xpub: await this.getXpub(context),
       account: ACCOUNT,
       outputs: [{ address: request.address, amountDuffs: BigInt(request.amountDuffs) }],
+      fromAddress: request.fromAddress ?? undefined,
       password
     })
 
