@@ -3,9 +3,9 @@ import { PAYMENT_POLL_INTERVAL_MS, PAYMENT_PROCESSING_TIMEOUT_MS, PAYMENT_REQUES
 import { PublicAPIClient } from '../types/PublicAPIClient'
 import { PaymentRequestView } from '../types/PaymentRequest'
 import { PaymentRequestStatus } from '../types/enums/PaymentRequestStatus'
-import { SendPaymentResult } from '../types/SendPaymentResult'
+import { TransferResult } from '../types/TransferResult'
 
-export interface SendPaymentParams {
+export interface TransferParams {
   // A Core, Platform or Orchard address of the wallet's current network.
   address: string
   // What the recipient receives, in duffs, as a positive integer string.
@@ -27,11 +27,11 @@ const toError = (e: unknown): Error => e instanceof Error ? e : new Error(String
  * landed first: the extension then answers with the confirmed request, and the
  * wait goes on for its result.
  */
-export async function waitForPayment (
+export async function waitForTransfer (
   publicAPIClient: PublicAPIClient,
   created: PaymentRequestView,
   isWindowClosed: () => boolean
-): Promise<SendPaymentResult> {
+): Promise<TransferResult> {
   const startedAt = Date.now()
   let processingSince: number | null = null
   let view = created
@@ -49,7 +49,7 @@ export async function waitForPayment (
       const closed = isWindowClosed()
 
       if (closed || Date.now() - startedAt > PAYMENT_REQUEST_TTL_MS) {
-        view = await publicAPIClient.cancelPaymentRequest(created.id, closed ? 'closed' : 'expired').catch(e => {
+        view = await publicAPIClient.cancelTransferRequest(created.id, closed ? 'closed' : 'expired').catch(e => {
           throw toError(e)
         })
 
@@ -66,7 +66,7 @@ export async function waitForPayment (
     await wait(PAYMENT_POLL_INTERVAL_MS)
 
     try {
-      view = await publicAPIClient.getPaymentStatus(created.id)
+      view = await publicAPIClient.getTransferStatus(created.id)
     } catch (e) {
       // Once confirmed, the payment goes on in the extension whether or not
       // anyone is listening, so say so rather than suggest it failed.
@@ -82,8 +82,8 @@ export async function waitForPayment (
  * the extension. Resolves once the payment is on the network, rejects when the
  * user declines, closes the window, or the payment cannot be made.
  */
-export async function requestSendPayment (publicAPIClient: PublicAPIClient, params: SendPaymentParams): Promise<SendPaymentResult> {
-  const created = await publicAPIClient.requestSendPayment(params?.address, params?.amountDuffs, params?.fromAddress).catch(e => {
+export async function requestTransfer (publicAPIClient: PublicAPIClient, params: TransferParams): Promise<TransferResult> {
+  const created = await publicAPIClient.requestTransfer(params?.address, params?.amountDuffs, params?.fromAddress).catch(e => {
     throw toError(e)
   })
 
@@ -92,10 +92,10 @@ export async function requestSendPayment (publicAPIClient: PublicAPIClient, para
   const confirmation = popupWindow(created.redirectUrl, `dashPayment_${created.id}`, window, 430, 600)
 
   if (confirmation == null) {
-    await publicAPIClient.cancelPaymentRequest(created.id, 'closed').catch(() => {})
+    await publicAPIClient.cancelTransferRequest(created.id, 'closed').catch(() => {})
 
     throw new Error('Could not open the extension window to confirm the payment: the browser blocked the popup')
   }
 
-  return await waitForPayment(publicAPIClient, created, () => confirmation.closed)
+  return await waitForTransfer(publicAPIClient, created, () => confirmation.closed)
 }

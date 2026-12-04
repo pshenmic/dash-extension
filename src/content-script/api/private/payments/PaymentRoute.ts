@@ -1,7 +1,7 @@
 import { Wallet } from '../../../../types/Wallet'
 import { WalletRepository } from '../../../repository/WalletRepository'
 import { PaymentAddressType, PaymentRequest, PaymentSourceType, RecordedPaymentTransaction } from '../../../../types/PaymentRequest'
-import { PaymentTransaction, SendPaymentResult } from '../../../../types/SendPaymentResult'
+import { PaymentTransaction, TransferResult } from '../../../../types/TransferResult'
 
 // The wallet a request was made against, loaded through its own scope: a
 // payment keeps its context however the current selection changes meanwhile.
@@ -25,7 +25,7 @@ export interface PreparedPayment {
 }
 
 export interface PaymentOutcome {
-  delivery: SendPaymentResult['delivery']
+  delivery: TransferResult['delivery']
   transactions: PaymentTransaction[]
 }
 

@@ -23,8 +23,8 @@ import type { AppConnect } from '../../types/AppConnect'
  * origin matches the caller, which is what stands in for the connection here.
  */
 const REQUEST_BOUND_METHODS: string[] = [
-  MessagingMethods.GET_PAYMENT_STATUS,
-  MessagingMethods.CANCEL_PAYMENT_REQUEST
+  MessagingMethods.GET_TRANSFER_STATUS,
+  MessagingMethods.CANCEL_TRANSFER_REQUEST
 ]
 
 export async function authorizeOrigin (

@@ -2,8 +2,8 @@ import { EventData } from '../../../types/EventData'
 import { PublicAPIContext, PublicAPIHandler } from '../PublicAPIHandler'
 import { PaymentRequestsRepository } from '../../repository/PaymentRequestsRepository'
 import { WalletRepository } from '../../repository/WalletRepository'
-import { RequestSendPaymentPayload } from '../../../types/messages/payloads/RequestSendPaymentPayload'
-import { RequestSendPaymentResponse } from '../../../types/messages/response/RequestSendPaymentResponse'
+import { RequestTransferPayload } from '../../../types/messages/payloads/RequestTransferPayload'
+import { RequestTransferResponse } from '../../../types/messages/response/RequestTransferResponse'
 import { PaymentRequest } from '../../../types/PaymentRequest'
 import { PaymentRequestStatus } from '../../../types/enums/PaymentRequestStatus'
 import { WalletType } from '../../../types/WalletType'
@@ -23,7 +23,7 @@ const RECIPIENT_LABELS = {
 //
 // Each call is a payment of its own, with a fresh id. The same address and
 // amount asked for twice are two payments, and the user confirms each one.
-export class RequestSendPaymentHandler implements PublicAPIHandler {
+export class RequestTransferHandler implements PublicAPIHandler {
   paymentRequestsRepository: PaymentRequestsRepository
   walletRepository: WalletRepository
 
@@ -32,8 +32,8 @@ export class RequestSendPaymentHandler implements PublicAPIHandler {
     this.walletRepository = walletRepository
   }
 
-  async handle (event: EventData, context: PublicAPIContext): Promise<RequestSendPaymentResponse> {
-    const payload: RequestSendPaymentPayload = event.payload
+  async handle (event: EventData, context: PublicAPIContext): Promise<RequestTransferResponse> {
+    const payload: RequestTransferPayload = event.payload
     const wallet = await this.walletRepository.getCurrent()
 
     if (wallet == null) {
@@ -91,7 +91,7 @@ export class RequestSendPaymentHandler implements PublicAPIHandler {
     }
   }
 
-  validatePayload (payload: RequestSendPaymentPayload): null | string {
+  validatePayload (payload: RequestTransferPayload): null | string {
     if (typeof payload?.address !== 'string' || payload.address.length === 0) {
       return 'address must be a non-empty string'
     }

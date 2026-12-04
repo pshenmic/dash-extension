@@ -48,7 +48,7 @@ describe('a website asks to be paid', () => {
   }
 
   const requestPayment = async (payload: object = {}, from: string = origin): Promise<any> =>
-    await call(MessagingMethods.REQUEST_SEND_PAYMENT, { address: RECIPIENT, amountDuffs: AMOUNT, ...payload }, from)
+    await call(MessagingMethods.REQUEST_TRANSFER, { address: RECIPIENT, amountDuffs: AMOUNT, ...payload }, from)
 
   const confirm = async (id: string): Promise<any> => {
     const quote = await privateAPIClient.estimatePaymentRequest(id, 'core')
@@ -147,7 +147,7 @@ describe('a website asks to be paid', () => {
     expect(transaction.outputs[0].script.bytes()).toEqual(coreAddressToScript(RECIPIENT, 'testnet').bytes())
 
     // Exactly what the website may know: the payment and its transaction.
-    expect(await call(MessagingMethods.GET_PAYMENT_STATUS, { id: created.id })).toEqual({
+    expect(await call(MessagingMethods.GET_TRANSFER_STATUS, { id: created.id })).toEqual({
       id: created.id,
       status: PaymentRequestStatus.completed,
       result: {
@@ -179,7 +179,7 @@ describe('a website asks to be paid', () => {
 
     await confirm(first.id)
 
-    expect((await call(MessagingMethods.GET_PAYMENT_STATUS, { id: second.id })).status).toBe(PaymentRequestStatus.pending)
+    expect((await call(MessagingMethods.GET_TRANSFER_STATUS, { id: second.id })).status).toBe(PaymentRequestStatus.pending)
   })
 
   it('takes requests only from a connected website', async () => {
@@ -191,8 +191,8 @@ describe('a website asks to be paid', () => {
 
     expect((await privateAPIClient.getPaymentRequest(id)).request.origin).toBe(origin)
 
-    await expect(call(MessagingMethods.GET_PAYMENT_STATUS, { id }, 'https://elsewhere.example')).rejects.toThrow(`Payment request ${id} not found`)
-    await expect(call(MessagingMethods.CANCEL_PAYMENT_REQUEST, { id, reason: 'closed' }, 'https://elsewhere.example')).rejects.toThrow(`Payment request ${id} not found`)
+    await expect(call(MessagingMethods.GET_TRANSFER_STATUS, { id }, 'https://elsewhere.example')).rejects.toThrow(`Payment request ${id} not found`)
+    await expect(call(MessagingMethods.CANCEL_TRANSFER_REQUEST, { id, reason: 'closed' }, 'https://elsewhere.example')).rejects.toThrow(`Payment request ${id} not found`)
   })
 
   it('refuses a recipient no source can pay yet, before any window opens', async () => {
@@ -244,7 +244,7 @@ describe('a website asks to be paid', () => {
   it('rejects the request when the website closes the window first', async () => {
     const { id } = await requestPayment()
 
-    const view = await call(MessagingMethods.CANCEL_PAYMENT_REQUEST, { id, reason: 'closed' })
+    const view = await call(MessagingMethods.CANCEL_TRANSFER_REQUEST, { id, reason: 'closed' })
 
     expect(view).toMatchObject({ status: PaymentRequestStatus.rejected, error: 'Payment was rejected: the confirmation window was closed' })
     await expect(confirm(id)).rejects.toThrow('can no longer be priced')
@@ -257,7 +257,7 @@ describe('a website asks to be paid', () => {
 
     await confirm(id)
 
-    expect((await call(MessagingMethods.CANCEL_PAYMENT_REQUEST, { id, reason: 'closed' })).status).toBe(PaymentRequestStatus.completed)
+    expect((await call(MessagingMethods.CANCEL_TRANSFER_REQUEST, { id, reason: 'closed' })).status).toBe(PaymentRequestStatus.completed)
   })
 
   it('tells the website when the user rejects it', async () => {
@@ -265,7 +265,7 @@ describe('a website asks to be paid', () => {
 
     await privateAPIClient.rejectPaymentRequest(id)
 
-    expect(await call(MessagingMethods.GET_PAYMENT_STATUS, { id })).toEqual({
+    expect(await call(MessagingMethods.GET_TRANSFER_STATUS, { id })).toEqual({
       id, status: PaymentRequestStatus.rejected, result: null, error: 'Payment was rejected by the user'
     })
   })
@@ -282,7 +282,7 @@ describe('a website asks to be paid', () => {
 
       await switchWallet()
 
-      expect(await call(MessagingMethods.GET_PAYMENT_STATUS, { id })).toMatchObject({
+      expect(await call(MessagingMethods.GET_TRANSFER_STATUS, { id })).toMatchObject({
         status: PaymentRequestStatus.rejected,
         error: 'Payment request was cancelled because the wallet or network changed'
       })
@@ -300,7 +300,7 @@ describe('a website asks to be paid', () => {
       await confirm(id)
       await switchWallet()
 
-      expect((await call(MessagingMethods.GET_PAYMENT_STATUS, { id })).status).toBe(PaymentRequestStatus.completed)
+      expect((await call(MessagingMethods.GET_TRANSFER_STATUS, { id })).status).toBe(PaymentRequestStatus.completed)
       // Nothing else is answered without a connection to the current wallet.
       await expect(requestPayment()).rejects.toThrow('is not authorized')
     })

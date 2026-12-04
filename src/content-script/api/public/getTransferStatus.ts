@@ -2,7 +2,7 @@ import { EventData } from '../../../types/EventData'
 import { PublicAPIContext, PublicAPIHandler } from '../PublicAPIHandler'
 import { PaymentRequestsRepository } from '../../repository/PaymentRequestsRepository'
 import { WalletRepository } from '../../repository/WalletRepository'
-import { GetPaymentStatusPayload } from '../../../types/messages/payloads/GetPaymentStatusPayload'
+import { GetTransferStatusPayload } from '../../../types/messages/payloads/GetTransferStatusPayload'
 import { PaymentRequest, PaymentRequestView } from '../../../types/PaymentRequest'
 import { PaymentRequestStatus } from '../../../types/enums/PaymentRequestStatus'
 import { applyPaymentCancellation, toPaymentRequestView } from '../../../utils/paymentRequests'
@@ -12,7 +12,7 @@ import { applyPaymentCancellation, toPaymentRequestView } from '../../../utils/p
 // Answered for the origin that made the request whatever wallet or network is
 // current now: a payment keeps the context it was made in, and the website has
 // to be able to follow it to the end after the user switches either.
-export class GetPaymentStatusHandler implements PublicAPIHandler {
+export class GetTransferStatusHandler implements PublicAPIHandler {
   paymentRequestsRepository: PaymentRequestsRepository
   walletRepository: WalletRepository
 
@@ -22,7 +22,7 @@ export class GetPaymentStatusHandler implements PublicAPIHandler {
   }
 
   async handle (event: EventData, context: PublicAPIContext): Promise<PaymentRequestView> {
-    const payload: GetPaymentStatusPayload = event.payload
+    const payload: GetTransferStatusPayload = event.payload
     const request = await this.paymentRequestsRepository.getById(payload.id)
 
     if (request == null || request.origin !== context.origin) {
@@ -54,7 +54,7 @@ export class GetPaymentStatusHandler implements PublicAPIHandler {
     return wallet?.walletId !== request.walletId || wallet.network !== request.network
   }
 
-  validatePayload (payload: GetPaymentStatusPayload): null | string {
+  validatePayload (payload: GetTransferStatusPayload): null | string {
     if (typeof payload?.id !== 'string' || payload.id.length === 0) {
       return 'id must be a non-empty string'
     }

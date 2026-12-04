@@ -1,4 +1,4 @@
-export interface RequestSendPaymentPayload {
+export interface RequestTransferPayload {
   // A Core, Platform or Orchard address of the wallet's current network.
   address: string
   // What the recipient receives, in duffs; bigint does not cross the messaging

@@ -5,9 +5,9 @@ export type PaymentTransaction =
   | { type: 'core', txid: string }
   | { type: 'platform', stateTransitionHash: string }
 
-// What `requestSendPayment` resolves with. It names the payment and the
+// What `requestTransfer` resolves with. It names the payment and the
 // transactions that made it, and nothing about where the money came from.
-export interface SendPaymentResult {
+export interface TransferResult {
   // The extension's id for this payment request. Every call is a payment of its
   // own, so two requests for the same address and amount have different ids.
   id: string

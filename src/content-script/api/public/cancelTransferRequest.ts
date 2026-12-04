@@ -1,7 +1,7 @@
 import { EventData } from '../../../types/EventData'
 import { PublicAPIContext, PublicAPIHandler } from '../PublicAPIHandler'
 import { PaymentRequestsRepository } from '../../repository/PaymentRequestsRepository'
-import { CancelPaymentRequestPayload } from '../../../types/messages/payloads/CancelPaymentRequestPayload'
+import { CancelTransferRequestPayload } from '../../../types/messages/payloads/CancelTransferRequestPayload'
 import { PaymentRequest, PaymentRequestView } from '../../../types/PaymentRequest'
 import { applyPaymentCancellation, toPaymentRequestView } from '../../../utils/paymentRequests'
 
@@ -15,7 +15,7 @@ const REASONS = ['closed', 'expired']
 // writes its confirmation first and reads the cancellation after - so either the
 // backend sees the cancellation and stops before signing anything, or this sees
 // the confirmation and the website keeps waiting for the result.
-export class CancelPaymentRequestHandler implements PublicAPIHandler {
+export class CancelTransferRequestHandler implements PublicAPIHandler {
   paymentRequestsRepository: PaymentRequestsRepository
 
   constructor (paymentRequestsRepository: PaymentRequestsRepository) {
@@ -23,7 +23,7 @@ export class CancelPaymentRequestHandler implements PublicAPIHandler {
   }
 
   async handle (event: EventData, context: PublicAPIContext): Promise<PaymentRequestView> {
-    const payload: CancelPaymentRequestPayload = event.payload
+    const payload: CancelTransferRequestPayload = event.payload
     const request = await this.paymentRequestsRepository.getById(payload.id)
 
     if (request == null || request.origin !== context.origin) {
@@ -41,7 +41,7 @@ export class CancelPaymentRequestHandler implements PublicAPIHandler {
     return toPaymentRequestView(applyPaymentCancellation(current, cancellation))
   }
 
-  validatePayload (payload: CancelPaymentRequestPayload): null | string {
+  validatePayload (payload: CancelTransferRequestPayload): null | string {
     if (typeof payload?.id !== 'string' || payload.id.length === 0) {
       return 'id must be a non-empty string'
     }

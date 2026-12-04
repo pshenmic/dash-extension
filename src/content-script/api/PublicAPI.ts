@@ -7,9 +7,9 @@ import { PublicAPIHandler } from './PublicAPIHandler'
 import { ConnectAppHandler } from './public/connectApp'
 import { RequestStateTransitionApprovalHandler } from './public/requestStateTransitionApproval'
 import { GetCoreBalanceHandler } from './public/getCoreBalance'
-import { RequestSendPaymentHandler } from './public/requestSendPayment'
-import { GetPaymentStatusHandler } from './public/getPaymentStatus'
-import { CancelPaymentRequestHandler } from './public/cancelPaymentRequest'
+import { RequestTransferHandler } from './public/requestTransfer'
+import { GetTransferStatusHandler } from './public/getTransferStatus'
+import { CancelTransferRequestHandler } from './public/cancelTransferRequest'
 import { PaymentRequestsRepository } from '../repository/PaymentRequestsRepository'
 import { IdentitiesRepository } from '../repository/IdentitiesRepository'
 import { WalletRepository } from '../repository/WalletRepository'
@@ -59,9 +59,9 @@ export class PublicAPI {
       [MessagingMethods.CONNECT_APP]: new ConnectAppHandler(appConnectRepository, identitiesRepository, this.walletRepository, storageAdapter),
       [MessagingMethods.REQUEST_STATE_TRANSITION_APPROVAL]: new RequestStateTransitionApprovalHandler(this.stateTransitionsRepository, inspectStateTransition),
       [MessagingMethods.GET_CORE_BALANCE]: new GetCoreBalanceHandler(readCoreBalance, storageAdapter),
-      [MessagingMethods.REQUEST_SEND_PAYMENT]: new RequestSendPaymentHandler(this.paymentRequestsRepository, this.walletRepository),
-      [MessagingMethods.GET_PAYMENT_STATUS]: new GetPaymentStatusHandler(this.paymentRequestsRepository, this.walletRepository),
-      [MessagingMethods.CANCEL_PAYMENT_REQUEST]: new CancelPaymentRequestHandler(this.paymentRequestsRepository)
+      [MessagingMethods.REQUEST_TRANSFER]: new RequestTransferHandler(this.paymentRequestsRepository, this.walletRepository),
+      [MessagingMethods.GET_TRANSFER_STATUS]: new GetTransferStatusHandler(this.paymentRequestsRepository, this.walletRepository),
+      [MessagingMethods.CANCEL_TRANSFER_REQUEST]: new CancelTransferRequestHandler(this.paymentRequestsRepository)
     }
   }
 

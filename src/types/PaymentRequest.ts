@@ -1,6 +1,6 @@
 import { NetworkType } from './NetworkType'
 import { PaymentRequestStatus } from './enums/PaymentRequestStatus'
-import { PaymentTransaction, SendPaymentResult } from './SendPaymentResult'
+import { PaymentTransaction, TransferResult } from './TransferResult'
 
 // The three layers money can be paid to, and paid from.
 export type PaymentAddressType = 'core' | 'platform' | 'orchard'
@@ -40,7 +40,7 @@ export interface PaymentRequest {
   // stopped before it is sent and shown to the user again.
   feeDuffs: string | null
   transactions: RecordedPaymentTransaction[]
-  result: SendPaymentResult | null
+  result: TransferResult | null
   // Why it was rejected or failed, or what went wrong in the attempt that left
   // it pending or processing.
   error: string | null
@@ -50,7 +50,7 @@ export interface PaymentRequest {
 export interface PaymentRequestView {
   id: string
   status: PaymentRequestStatus
-  result: SendPaymentResult | null
+  result: TransferResult | null
   error: string | null
 }
 

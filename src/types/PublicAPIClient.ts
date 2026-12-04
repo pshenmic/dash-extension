@@ -4,10 +4,10 @@ import { MessagingMethods } from './enums/MessagingMethods'
 import { ConnectAppResponse } from './messages/response/ConnectAppResponse'
 import { RequestStateTransitionApprovalResponse } from './messages/response/RequestStateTransitionApprovalResponse'
 import { CoreBalance } from './CoreBalance'
-import { RequestSendPaymentResponse } from './messages/response/RequestSendPaymentResponse'
-import { RequestSendPaymentPayload } from './messages/payloads/RequestSendPaymentPayload'
-import { GetPaymentStatusPayload } from './messages/payloads/GetPaymentStatusPayload'
-import { CancelPaymentRequestPayload } from './messages/payloads/CancelPaymentRequestPayload'
+import { RequestTransferResponse } from './messages/response/RequestTransferResponse'
+import { RequestTransferPayload } from './messages/payloads/RequestTransferPayload'
+import { GetTransferStatusPayload } from './messages/payloads/GetTransferStatusPayload'
+import { CancelTransferRequestPayload } from './messages/payloads/CancelTransferRequestPayload'
 import { PaymentRequestView } from './PaymentRequest'
 import { generateRandomHex } from '../utils/random'
 
@@ -34,22 +34,22 @@ export class PublicAPIClient {
   // last two answer to the origin that made the request rather than to a live
   // connection, so a website can see a payment through after the user switches
   // wallet or disconnects it.
-  async requestSendPayment (address: string, amountDuffs: string, fromAddress?: string): Promise<RequestSendPaymentResponse> {
-    const payload: RequestSendPaymentPayload = { address, amountDuffs, fromAddress }
+  async requestTransfer (address: string, amountDuffs: string, fromAddress?: string): Promise<RequestTransferResponse> {
+    const payload: RequestTransferPayload = { address, amountDuffs, fromAddress }
 
-    return await this._rpcCall(MessagingMethods.REQUEST_SEND_PAYMENT, payload)
+    return await this._rpcCall(MessagingMethods.REQUEST_TRANSFER, payload)
   }
 
-  async getPaymentStatus (id: string): Promise<PaymentRequestView> {
-    const payload: GetPaymentStatusPayload = { id }
+  async getTransferStatus (id: string): Promise<PaymentRequestView> {
+    const payload: GetTransferStatusPayload = { id }
 
-    return await this._rpcCall(MessagingMethods.GET_PAYMENT_STATUS, payload)
+    return await this._rpcCall(MessagingMethods.GET_TRANSFER_STATUS, payload)
   }
 
-  async cancelPaymentRequest (id: string, reason: CancelPaymentRequestPayload['reason']): Promise<PaymentRequestView> {
-    const payload: CancelPaymentRequestPayload = { id, reason }
+  async cancelTransferRequest (id: string, reason: CancelTransferRequestPayload['reason']): Promise<PaymentRequestView> {
+    const payload: CancelTransferRequestPayload = { id, reason }
 
-    return await this._rpcCall(MessagingMethods.CANCEL_PAYMENT_REQUEST, payload)
+    return await this._rpcCall(MessagingMethods.CANCEL_TRANSFER_REQUEST, payload)
   }
 
   async _rpcCall<T>(method: string, payload?: object): Promise<T> {
