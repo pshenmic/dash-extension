@@ -1,3 +1,4 @@
+import { assertTokenNetwork } from './shieldedTokenSigning'
 import { EventData } from '../../../../types/EventData'
 import { APIHandler } from '../../APIHandler'
 import { WalletRepository } from '../../../repository/WalletRepository'
@@ -41,10 +42,13 @@ export class EstimateShieldedTokenTransferHandler implements APIHandler {
       throw new Error('A shielded token transfer can only be estimated for a seedphrase wallet')
     }
 
-    const account = payload.account ?? 0
-    const seed = this.shielded.deriveSeed(wallet, payload.password)
+    assertTokenNetwork(this.sdk, wallet.network)
+    const shielded = this.shielded.forNetwork(wallet.network, true)
 
-    const { unspent } = await this.shielded.loadUnspentNotes(seed, wallet.network, account, payload.fromAddresses, payload.tokenId)
+    const account = payload.account ?? 0
+    const seed = shielded.deriveSeed(wallet, payload.password)
+
+    const { unspent } = await shielded.loadUnspentNotes(seed, wallet.network, account, payload.fromAddresses, payload.tokenId)
 
     const balance = unspent.reduce((total, note) => total + note.note.value, 0n)
     const max = maxShieldedTokenSpend(unspent)
