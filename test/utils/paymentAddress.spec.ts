@@ -1,13 +1,12 @@
 import { DashPlatformSDK } from 'dash-platform-sdk'
 import { DashPlatformShielded } from 'dash-platform-shielded'
 import { PrivateKey } from 'dash-core-sdk'
-import { parsePaymentAddress } from '../../src/utils/paymentAddress'
-
-// Flips the last data character, which breaks the checksum and nothing else.
-const breakChecksum = (address: string): string =>
-  address.slice(0, -1) + (address.endsWith('q') ? 'p' : 'q')
+import { isCoreAddressOf, parsePaymentAddress } from '../../src/utils/paymentAddress'
 
 describe('parsePaymentAddress', () => {
+  // Only the test derives real Platform and Orchard addresses. The parser
+  // itself reads neither: it runs in the content script, which must load no
+  // WebAssembly, so a Core base58check address is all it can check.
   const sdk = new DashPlatformSDK({ network: 'testnet', shielded: new DashPlatformShielded() })
   const seed = new Uint8Array(64).fill(7)
 
@@ -15,55 +14,61 @@ describe('parsePaymentAddress', () => {
   const coreMainnet = PrivateKey.fromBytes(new Uint8Array(32).fill(7), 'mainnet').getAddress()
 
   let platformTestnet: string
-  let platformMainnet: string
   let orchardTestnet: string
-  let orchardMainnet: string
 
   beforeAll(async () => {
-    const platformAddress = await sdk.keyPair.derivePlatformAddress(seed, 'testnet', 0, 0)
-
-    platformTestnet = platformAddress.toBech32m('testnet')
-    platformMainnet = platformAddress.toBech32m('mainnet')
+    platformTestnet = (await sdk.keyPair.derivePlatformAddress(seed, 'testnet', 0, 0)).toBech32m('testnet')
     orchardTestnet = sdk.keyPair.deriveShieldedAddress(seed, 'testnet', 0, 0).toBech32m('testnet')
-    orchardMainnet = sdk.keyPair.deriveShieldedAddress(seed, 'mainnet', 0, 0).toBech32m('mainnet')
   })
 
-  it('recognizes each kind of address of the wallet network', () => {
+  it('takes a Core address of the wallet network', () => {
     expect(parsePaymentAddress(coreTestnet, 'testnet')).toEqual({ type: 'core', address: coreTestnet })
-    expect(parsePaymentAddress(platformTestnet, 'testnet')).toEqual({ type: 'platform', address: platformTestnet })
-    expect(parsePaymentAddress(orchardTestnet, 'testnet')).toEqual({ type: 'orchard', address: orchardTestnet })
+    expect(parsePaymentAddress(coreMainnet, 'mainnet')).toEqual({ type: 'core', address: coreMainnet })
   })
 
-  it('takes a bech32m address in upper case and returns it canonical', () => {
-    expect(parsePaymentAddress(platformTestnet.toUpperCase(), 'testnet').address).toBe(platformTestnet)
-    expect(parsePaymentAddress(orchardTestnet.toUpperCase(), 'testnet').address).toBe(orchardTestnet)
-  })
-
-  it('refuses an address of the other network, naming it', () => {
+  it('refuses a Core address of the other network, naming it', () => {
     expect(() => parsePaymentAddress(coreMainnet, 'testnet'))
       .toThrow(`${coreMainnet} is a mainnet Core address, but the wallet is on testnet`)
-    expect(() => parsePaymentAddress(platformMainnet, 'testnet'))
-      .toThrow(`${platformMainnet} is a mainnet Platform address, but the wallet is on testnet`)
-    expect(() => parsePaymentAddress(orchardMainnet, 'testnet'))
-      .toThrow(`${orchardMainnet} is a mainnet Orchard address, but the wallet is on testnet`)
-    expect(() => parsePaymentAddress(orchardTestnet, 'mainnet'))
-      .toThrow(`${orchardTestnet} is a testnet Orchard address, but the wallet is on mainnet`)
+    expect(() => parsePaymentAddress(coreTestnet, 'mainnet'))
+      .toThrow(`${coreTestnet} is a testnet Core address, but the wallet is on mainnet`)
   })
 
-  it('refuses an address whose checksum does not match', () => {
-    const core = coreTestnet.slice(0, -1) + (coreTestnet.endsWith('Y') ? 'Z' : 'Y')
+  it('refuses a Core address whose checksum does not match', () => {
+    const broken = coreTestnet.slice(0, -1) + (coreTestnet.endsWith('Y') ? 'Z' : 'Y')
 
-    expect(() => parsePaymentAddress(core, 'testnet')).toThrow('is not a valid Core, Platform or Orchard address')
-    expect(() => parsePaymentAddress(breakChecksum(platformTestnet), 'testnet')).toThrow('is not a valid Core, Platform or Orchard address')
-    expect(() => parsePaymentAddress(breakChecksum(orchardTestnet), 'testnet')).toThrow('is not a valid Core, Platform or Orchard address')
+    expect(() => parsePaymentAddress(broken, 'testnet')).toThrow(`${broken} is not a testnet Core address`)
   })
 
-  it('does not take a shielded-looking prefix for an Orchard address', () => {
-    expect(() => parsePaymentAddress('tdash1zqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq', 'testnet')).toThrow('is not a valid Core, Platform or Orchard address')
+  // The one error the public scope can give for a recipient it cannot read: a
+  // real address of another layer and a mistyped string are refused alike,
+  // because telling them apart needs those layers' bech32m parsers.
+  it('refuses a Platform or an Orchard address as a recipient that cannot be paid', () => {
+    for (const address of [platformTestnet, orchardTestnet]) {
+      expect(() => parsePaymentAddress(address, 'testnet'))
+        .toThrow(`${address} is not a testnet Core address: payments to a Platform or Orchard address are not supported yet`)
+    }
   })
 
-  it('refuses an identity identifier and anything with surrounding whitespace', () => {
-    expect(() => parsePaymentAddress('HT3pUBM1Uv2mKgdPEN1gxa7A4PdsvNY89aJbdSKQb5wR', 'testnet')).toThrow('is not a valid')
-    expect(() => parsePaymentAddress(` ${platformTestnet}`, 'testnet')).toThrow('is not a valid')
+  it('refuses an identity identifier, a shielded-looking prefix and anything padded with whitespace', () => {
+    expect(() => parsePaymentAddress('HT3pUBM1Uv2mKgdPEN1gxa7A4PdsvNY89aJbdSKQb5wR', 'testnet')).toThrow('is not a testnet Core address')
+    expect(() => parsePaymentAddress('tdash1zqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq', 'testnet')).toThrow('is not a testnet Core address')
+    expect(() => parsePaymentAddress(` ${coreTestnet}`, 'testnet')).toThrow('is not a testnet Core address')
+    expect(() => parsePaymentAddress('', 'testnet')).toThrow('is not a testnet Core address')
+  })
+})
+
+describe('isCoreAddressOf', () => {
+  const coreTestnet = 'yVUKAMNURsDaGB4GFZgJUmYBoBJTW32stY'
+
+  it('accepts both address versions of the network', () => {
+    expect(isCoreAddressOf(coreTestnet, 'testnet')).toBe(true)
+    expect(isCoreAddressOf('8f4crgYfsFrfFZzRsDBwfrfavQKu58svt9', 'testnet')).toBe(true)
+  })
+
+  it('answers no for the other network and for anything malformed', () => {
+    expect(isCoreAddressOf(coreTestnet, 'mainnet')).toBe(false)
+    expect(isCoreAddressOf(coreTestnet.slice(0, -1), 'testnet')).toBe(false)
+    expect(isCoreAddressOf('not base58 at all', 'testnet')).toBe(false)
+    expect(isCoreAddressOf('', 'testnet')).toBe(false)
   })
 })

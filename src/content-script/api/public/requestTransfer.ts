@@ -7,15 +7,9 @@ import { RequestTransferResponse } from '../../../types/messages/response/Reques
 import { PaymentRequest } from '../../../types/PaymentRequest'
 import { PaymentRequestStatus } from '../../../types/enums/PaymentRequestStatus'
 import { WalletType } from '../../../types/WalletType'
-import { parsePaymentAddress } from '../../../utils/paymentAddress'
-import { paymentSourcesFor, toPaymentRequestView, validatePaymentAmount } from '../../../utils/paymentRequests'
-import { bytesToHex } from '../../../utils'
-
-const RECIPIENT_LABELS = {
-  core: 'a Core address',
-  platform: 'a Platform address',
-  orchard: 'an Orchard address'
-}
+import { isCoreAddressOf, parsePaymentAddress } from '../../../utils/paymentAddress'
+import { toPaymentRequestView, validatePaymentAmount } from '../../../utils/paymentRequests'
+import { bytesToHex } from '../../../utils/browser'
 
 // A website asks to pay an address. Nothing is paid here: the request is
 // written down, bound to the origin that asked and to the wallet and network
@@ -45,11 +39,9 @@ export class RequestTransferHandler implements PublicAPIHandler {
       throw new Error('The current wallet cannot make payments: it has no seed phrase')
     }
 
+    // Core is the only recipient that can be paid, so anything else is refused
+    // here, before any window opens.
     const recipient = parsePaymentAddress(payload.address, wallet.network)
-
-    if (paymentSourcesFor(recipient.type).length === 0) {
-      throw new Error(`Payments to ${RECIPIENT_LABELS[recipient.type]} are not supported yet`)
-    }
 
     const amountError = validatePaymentAmount(payload.amountDuffs, recipient.type)
 
@@ -61,7 +53,7 @@ export class RequestTransferHandler implements PublicAPIHandler {
     // and Orchard funds are not held per address this way. Checked here so the
     // website is told at once rather than at the confirmation screen. Whether
     // the address is this wallet's own is checked where its outputs are read.
-    if (payload.fromAddress != null && parsePaymentAddress(payload.fromAddress, wallet.network).type !== 'core') {
+    if (payload.fromAddress != null && !isCoreAddressOf(payload.fromAddress, wallet.network)) {
       throw new Error(`fromAddress ${payload.fromAddress} is not a Core address`)
     }
 

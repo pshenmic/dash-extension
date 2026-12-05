@@ -68,7 +68,7 @@ interface TransferResult {
 
 Asks the user to pay an address. Opens the extension's confirmation window, resolves once the payment is on the network, and rejects when the user declines, closes the window, or the payment cannot be made.
 
-`address` may be a Core, Platform or Orchard address of the wallet's current network; today only a Core recipient can be paid, and anything else is refused by name. `amountDuffs` is a positive integer string of duffs, what the recipient receives - the sender pays the fee on top, and the user sees it before confirming.
+`address` must be a Core address of the wallet's current network: that is the only recipient a payment can reach today. A Core address of the other network is refused as such, and anything else - a Platform or Orchard address included - is refused as not being a Core address of this network, without saying which of the two it is: the parsers that would tell a real Platform or Orchard address from a mistyped one are WebAssembly the page-side scope cannot load. `amountDuffs` is a positive integer string of duffs, what the recipient receives - the sender pays the fee on top, and the user sees it before confirming.
 
 `fromAddress` is optional: name one of the wallet's own Core addresses and the payment is funded from its outputs alone, which is what a website spends with after `requestAddress('send')`. Leave it out and the wallet picks inputs across the account. Change goes to the wallet's own internal chain either way.
 
@@ -212,7 +212,8 @@ A failed request produces a `response` message with `payload: null` and the reas
 | `Invalid payload: <reason>` | The payload failed validation |
 | `Connection must be requested for the calling origin <origin>` | `url` doesn't match the page's origin |
 | `The current wallet cannot make payments: it has no seed phrase` | `requestTransfer` on a keystore wallet |
-| `Payments to <kind> are not supported yet` | No route pays that kind of recipient |
+| `<address> is not a <network> Core address: payments to a Platform or Orchard address are not supported yet` | Only a Core recipient can be paid |
+| `<address> is a <network> Core address, but the wallet is on <network>` | A Core address of the other network |
 | `Payment request <id> not found` | Unknown payment, or one another origin made |
 | `No wallet loaded in the extension` | The user has no wallet |
 | `State transition has no owner identity to check the connection against` | For example, an identity creation transition |

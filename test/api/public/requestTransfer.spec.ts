@@ -19,7 +19,7 @@ const PASSWORD = 'test'
 const MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
 const RECIPIENT = 'yVUKAMNURsDaGB4GFZgJUmYBoBJTW32stY'
 // Only parsed here: whether an address is one of the wallet's own is checked
-// where its outputs are read, which the route's own tests cover.
+// where its outputs are read, which the payment handler tests cover.
 const SOURCE = 'yQLB9TWhrhH2AexCwFqHDMF1DiFE4KgPRD'
 const AMOUNT = '10000000'
 
@@ -195,20 +195,26 @@ describe('a website asks to be paid', () => {
     await expect(call(MessagingMethods.CANCEL_TRANSFER_REQUEST, { id, reason: 'closed' }, 'https://elsewhere.example')).rejects.toThrow(`Payment request ${id} not found`)
   })
 
-  it('refuses a recipient no source can pay yet, before any window opens', async () => {
+  // A real address of either other layer, refused by the one error the public
+  // scope can give: it reads Core addresses only, because the bech32m parsers
+  // that would tell a Platform or Orchard address from a typo are WebAssembly
+  // a content script cannot load.
+  it('refuses a recipient that cannot be paid yet, before any window opens', async () => {
     const seed = new Uint8Array(64).fill(7)
     const platformAddress = (await sdk.keyPair.derivePlatformAddress(seed, 'testnet', 0, 0)).toBech32m('testnet')
     const orchardAddress = sdk.keyPair.deriveShieldedAddress(seed, 'testnet', 0, 0).toBech32m('testnet')
 
-    await expect(requestPayment({ address: platformAddress })).rejects.toThrow('Payments to a Platform address are not supported yet')
-    await expect(requestPayment({ address: orchardAddress })).rejects.toThrow('Payments to an Orchard address are not supported yet')
+    await expect(requestPayment({ address: platformAddress }))
+      .rejects.toThrow(`${platformAddress} is not a testnet Core address: payments to a Platform or Orchard address are not supported yet`)
+    await expect(requestPayment({ address: orchardAddress }))
+      .rejects.toThrow('payments to a Platform or Orchard address are not supported yet')
   })
 
   it('refuses a malformed request', async () => {
     await expect(requestPayment({ amountDuffs: '0' })).rejects.toThrow('amountDuffs must be a positive integer string of duffs')
     await expect(requestPayment({ amountDuffs: 10000000 })).rejects.toThrow('amountDuffs must be a positive integer string of duffs')
     await expect(requestPayment({ amountDuffs: '546' })).rejects.toThrow('greater than 546 duffs')
-    await expect(requestPayment({ address: 'XmainnetAddressThatIsNotValid' })).rejects.toThrow('is not a valid Core, Platform or Orchard address')
+    await expect(requestPayment({ address: 'XmainnetAddressThatIsNotValid' })).rejects.toThrow('is not a testnet Core address')
   })
 
   describe('when the website names an address to pay from', () => {
@@ -232,7 +238,7 @@ describe('a website asks to be paid', () => {
 
     it('refuses an address that is not a Core one', async () => {
       await expect(requestPayment({ fromAddress: 'yVUKAMNURsDaGB4GFZgJUmYBoBJTW32st' }))
-        .rejects.toThrow('is not a valid Core, Platform or Orchard address')
+        .rejects.toThrow('fromAddress yVUKAMNURsDaGB4GFZgJUmYBoBJTW32st is not a Core address')
     })
 
     it('refuses an empty address rather than treating it as none', async () => {
