@@ -1,0 +1,197 @@
+import { installWebLocks } from '../../../helpers/webLocks'
+import { GetShieldedTokenBalancesHandler } from '../../../../src/content-script/api/private/wallet/getShieldedTokenBalances'
+import { EstimateShieldedTokenTransferHandler } from '../../../../src/content-script/api/private/wallet/estimateShieldedTokenTransfer'
+import { ShieldedTokensRepository } from '../../../../src/content-script/repository/ShieldedTokensRepository'
+import { MemoryStorageAdapter } from '../../../../src/content-script/storage/memoryStorageAdapter'
+import { ShieldedService } from '../../../../src/content-script/services/ShieldedService'
+import { computeShieldedTokenFee } from '../../../../src/utils'
+
+const TOKEN_A = 'FeBTYx1tqtQ8bQrC5GyZaSELqdvnbaXdoqfRPsDUn2N6'
+const TOKEN_B = '9YxdbQUjJmQsmVPen95HjAU3Esj7tVkWSY2EQWT84ZQP'
+
+// A note of `value` the wallet can spend, as recoverNotes hands them over.
+const note = (value: bigint): any => ({ note: { value } })
+
+// What a screen needs before it can offer a shielded token to send: which
+// tokens are there, and what moving them will cost.
+describe('listing and pricing shielded tokens', () => {
+  let storage: MemoryStorageAdapter
+  let tokens: ShieldedTokensRepository
+  let walletRepository: any
+  let sdk: any
+  let shielded: ShieldedService
+
+  const event = (method: string, payload: any): any =>
+    ({ id: '1', context: 'dash-extension', method, type: 'request', payload })
+
+  let uninstallLocks: () => void
+  beforeAll(() => { uninstallLocks = installWebLocks() })
+  afterAll(() => { uninstallLocks() })
+
+  beforeEach(async () => {
+    jest.clearAllMocks()
+
+    storage = new MemoryStorageAdapter()
+    await storage.set('network', 'testnet')
+    await storage.set('currentWalletId', 'wallet1')
+    // One module-level cache is shared by every MemoryStorageAdapter.
+    await storage.set('shieldedTokens_testnet_wallet1', [])
+
+    tokens = new ShieldedTokensRepository(storage)
+
+    walletRepository = {
+      getCurrent: jest.fn(async () => ({ walletId: 'wallet1', type: 'seedphrase', network: 'testnet' }))
+    }
+    sdk = { getNetwork: jest.fn(() => 'testnet'), utils: { validateIdentifier: jest.fn(() => true) } }
+
+    shielded = new ShieldedService(storage as any, sdk)
+    jest.spyOn(shielded, 'forNetwork').mockReturnValue(shielded)
+    jest.spyOn(shielded, 'deriveSeed').mockReturnValue(new Uint8Array([1, 2, 3]))
+  })
+
+  describe('the tokens a wallet has used', () => {
+    const handle = async (payload: any = { password: 'test' }): Promise<any> =>
+      await new GetShieldedTokenBalancesHandler(walletRepository, tokens, sdk, shielded)
+        .handle(event('GET_SHIELDED_TOKEN_BALANCES', payload))
+
+    it('answers for the remembered tokens when the caller names none', async () => {
+      await tokens.remember(TOKEN_A)
+      await tokens.remember(TOKEN_B)
+
+      const balance = jest.spyOn(shielded, 'tokenPoolBalance')
+        .mockResolvedValueOnce({ balance: 250n, spendableNotes: 2 })
+        .mockResolvedValueOnce({ balance: 0n, spendableNotes: 0 })
+
+      const { balances } = await handle()
+
+      expect(balance).toHaveBeenCalledTimes(2)
+      expect(balances).toEqual([
+        { tokenId: TOKEN_A, balance: '250', spendableNotes: 2 },
+        // An empty pool is reported too: a list showing what the wallet has
+        // used would otherwise lose a token the moment it is emptied.
+        { tokenId: TOKEN_B, balance: '0', spendableNotes: 0 }
+      ])
+    })
+
+    it('answers for the tokens the caller names instead', async () => {
+      await tokens.remember(TOKEN_A)
+
+      jest.spyOn(shielded, 'tokenPoolBalance').mockResolvedValue({ balance: 7n, spendableNotes: 1 })
+
+      const { balances } = await handle({ password: 'test', tokenIds: [TOKEN_B] })
+
+      expect(balances).toEqual([{ tokenId: TOKEN_B, balance: '7', spendableNotes: 1 }])
+    })
+
+    it('reads nothing when the wallet has used no token pool', async () => {
+      const balance = jest.spyOn(shielded, 'tokenPoolBalance')
+
+      expect(await handle()).toEqual({ balances: [] })
+      expect(balance).not.toHaveBeenCalled()
+    })
+
+    it('refuses a wallet with no seed to read notes with', async () => {
+      walletRepository.getCurrent.mockResolvedValue({ walletId: 'wallet1', type: 'keystore', network: 'testnet' })
+
+      await expect(handle()).rejects.toThrow('seedphrase wallet')
+    })
+
+    it('needs the password, and takes only identifiers', () => {
+      const handler = new GetShieldedTokenBalancesHandler(walletRepository, tokens, sdk, shielded)
+
+      expect(handler.validatePayload({ password: '' })).toMatch(/Password/)
+      sdk.utils.validateIdentifier.mockReturnValue(false)
+      expect(handler.validatePayload({ password: 'test', tokenIds: ['nope'] })).toMatch(/token identifiers/)
+    })
+  })
+
+  describe('what a transfer will cost', () => {
+    const handle = async (payload: any = { tokenId: TOKEN_A, password: 'test' }): Promise<any> =>
+      await new EstimateShieldedTokenTransferHandler(walletRepository, sdk, shielded)
+        .handle(event('ESTIMATE_SHIELDED_TOKEN_TRANSFER', payload))
+
+    beforeEach(() => {
+      jest.spyOn(shielded, 'loadUnspentNotes').mockResolvedValue({
+        allNotes: [],
+        unspent: [note(100n), note(50n), note(25n)]
+      } as any)
+    })
+
+    it('reads the notes of that token pool, not the credit pool', async () => {
+      await handle()
+
+      expect(shielded.loadUnspentNotes).toHaveBeenCalledWith(expect.any(Uint8Array), 'testnet', 0, undefined, TOKEN_A)
+    })
+
+    it('prices the notes the amount would actually spend', async () => {
+      // 60 takes the two largest notes: 100 alone is enough, so one is picked.
+      const one = await handle({ tokenId: TOKEN_A, password: 'test', amount: '60' })
+      const two = await handle({ tokenId: TOKEN_A, password: 'test', amount: '120' })
+
+      expect(one.notesCount).toBe(1)
+      expect(two.notesCount).toBe(2)
+      expect(one.feeCredits).toBe(computeShieldedTokenFee(1).toString())
+      expect(two.feeCredits).toBe(computeShieldedTokenFee(2).toString())
+    })
+
+    it('spends the whole balance: the fee comes out of credits, not tokens', async () => {
+      const { maxAmount, balance } = await handle()
+
+      expect(balance).toBe('175')
+      expect(maxAmount).toBe('175')
+    })
+
+    it('prices the largest transfer when no amount is named', async () => {
+      const { notesCount, feeCredits } = await handle()
+
+      expect(notesCount).toBe(3)
+      expect(feeCredits).toBe(computeShieldedTokenFee(3).toString())
+    })
+
+    it('refuses an amount the pool cannot cover', async () => {
+      await expect(handle({ tokenId: TOKEN_A, password: 'test', amount: '500' }))
+        .rejects.toThrow('Insufficient shielded token balance')
+    })
+
+    it('narrows to the source addresses it is given', async () => {
+      await handle({ tokenId: TOKEN_A, password: 'test', fromAddresses: ['orchardSource0'] })
+
+      expect(shielded.loadUnspentNotes)
+        .toHaveBeenCalledWith(expect.any(Uint8Array), 'testnet', 0, ['orchardSource0'], TOKEN_A)
+    })
+
+    it('needs a token and a password', () => {
+      const handler = new EstimateShieldedTokenTransferHandler(walletRepository, sdk, shielded)
+
+      expect(handler.validatePayload({ tokenId: TOKEN_A, password: '' })).toMatch(/Password/)
+      expect(handler.validatePayload({ tokenId: TOKEN_A, password: 'test', amount: '0' })).toMatch(/positive integer/)
+      expect(handler.validatePayload({ tokenId: TOKEN_A, password: 'test' })).toBeNull()
+    })
+  })
+  it('reads history in the wallet scope captured before a selection switch', async () => {
+    await tokens.forScope({ network: 'testnet', walletId: 'wallet1' }).remember(TOKEN_A)
+    await storage.set('shieldedTokens_testnet_wallet2', [TOKEN_B])
+    walletRepository.getCurrent.mockImplementation(async () => {
+      await storage.set('currentWalletId', 'wallet2')
+      return { walletId: 'wallet1', type: 'seedphrase', network: 'testnet' }
+    })
+    const balance = jest.spyOn(shielded, 'tokenPoolBalance').mockResolvedValue({ balance: 1n, spendableNotes: 1 })
+    const result = await new GetShieldedTokenBalancesHandler(walletRepository, tokens, sdk, shielded)
+      .handle(event('GET_SHIELDED_TOKEN_BALANCES', { password: 'test' }))
+    expect(result.balances.map(item => item.tokenId)).toEqual([TOKEN_A])
+    expect(balance).toHaveBeenCalledWith(expect.any(Uint8Array), 'testnet', 0, TOKEN_A)
+  })
+
+  it('does not lose concurrently remembered token IDs', async () => {
+    const scoped = tokens.forScope({ network: 'testnet', walletId: 'wallet1' })
+    await Promise.all([scoped.remember(TOKEN_A), scoped.remember(TOKEN_B), scoped.remember(TOKEN_A)])
+    expect((await scoped.getAll()).sort()).toEqual([TOKEN_A, TOKEN_B].sort())
+  })
+
+  it('refuses mismatched-network balance reads before note decryption', async () => {
+    sdk.getNetwork.mockReturnValueOnce('mainnet')
+    await expect(new GetShieldedTokenBalancesHandler(walletRepository, tokens, sdk, shielded)
+      .handle(event('GET_SHIELDED_TOKEN_BALANCES', { password: 'test' }))).rejects.toThrow('requires the SDK on testnet')
+    expect(shielded.deriveSeed).not.toHaveBeenCalled()
+  })
+})
