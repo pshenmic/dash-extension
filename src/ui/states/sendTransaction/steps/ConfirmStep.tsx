@@ -31,7 +31,8 @@ interface ConfirmStepProps {
 // Step 3 of the send wizard: transfer details, password and the action button.
 export function ConfirmStep ({ draft, config, amount, balance, fee, received, isPrepaid, typedAmount, rate, isSubmitting, passwordError, onPasswordChange, onConfirm }: ConfirmStepProps): React.JSX.Element {
   const [password, setPassword] = useState('')
-  const isProving = SHIELDED_MODES.includes(config.mode) || config.mode === 'coreShield'
+  const isShieldedToken = draft.asset.type === 'token' && (draft.from.type === 'shielded' || draft.to.type === 'shielded')
+  const isProving = SHIELDED_MODES.includes(config.mode) || config.mode === 'coreShield' || isShieldedToken
   const isCrossLayerFromCore = draft.from.type === 'core' && draft.to.type !== 'core'
   const isAmountReplaced = isPrepaid && typedAmount != null && typedAmount !== amount
 

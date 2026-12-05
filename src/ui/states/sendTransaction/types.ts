@@ -13,6 +13,9 @@ export type TransferMode =
   | 'coreShield'
   | 'creditTransfer'
   | 'tokenTransfer'
+  | 'tokenShield'
+  | 'tokenUnshield'
+  | 'shieldedTokenTransfer'
   | 'fund'
   | 'send'
   | 'topup'
@@ -27,7 +30,7 @@ export type TransferMode =
 // Modes carrying an Orchard (Halo2) proof - CPU-heavy, need the long-loading UX.
 export const SHIELDED_MODES: TransferMode[] = ['shield', 'unshield', 'shieldedTransfer', 'shieldedWithdraw']
 
-// Dashboard the send screen was opened from; only the identity scope offers tokens.
+// Dashboard the send screen was opened from.
 export type SendScope = 'all' | 'core' | 'platform' | 'identity'
 
 // Side of a transfer: Dash Core (L1), identity, platform address or shielded pool.
@@ -36,7 +39,6 @@ export type EndpointType = 'core' | 'identity' | 'platformAddress' | 'shielded'
 // Pair of endpoint types, e.g. 'core->identity'.
 export type Direction = `${EndpointType}->${EndpointType}`
 
-// What is transferred: Dash or a token of the source identity.
 export type AssetId = { type: 'dash' } | { type: 'token', tokenId: string }
 
 // Screens of the send wizard.

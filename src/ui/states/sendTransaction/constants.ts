@@ -11,7 +11,7 @@ export const UNAVAILABLE_REASON_HINTS: Record<TransferUnavailableReason, string>
   noCoreLayer: 'This wallet has no Dash Core (L1) layer.',
   noAddressLayer: 'This wallet has no platform addresses or shielded balance.',
   noPlatformAddresses: 'No platform addresses yet. Create one in the Addresses tab.',
-  tokenRequiresIdentity: 'Tokens can only be sent from an identity to an identity.',
+  tokenRequiresIdentity: 'Tokens can only be transferred between identities and shielded balances.',
   unsupportedPair: UNSUPPORTED_TRANSFER_MESSAGE
 }
 

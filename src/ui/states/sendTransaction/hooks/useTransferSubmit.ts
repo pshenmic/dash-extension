@@ -11,6 +11,7 @@ interface TransferSubmitParams {
   mode: TransferMode | null
   draft: TransferDraft
   amount: bigint | null
+  tokenFee: bigint | null
   sourceAddress: string | null
   walletId: string | null
   network: NetworkType
@@ -48,6 +49,7 @@ interface TransferContext {
   mode: TransferMode
   draft: TransferDraft
   amount: bigint
+  tokenFee: bigint | null
   sourceAddress: string | null
   password: string
   walletId?: string
@@ -63,7 +65,7 @@ const startAdvancedTransfer = async ({ api, mode, draft, sourceAddress, password
 
 // Starts the API call of the resolved transfer mode; a *FromWallet call finishes its own unfinished operation.
 const startTransfer = async (context: TransferContext): Promise<TransferResult> => {
-  const { api, mode, draft, amount, sourceAddress, password, walletId, network } = context
+  const { api, mode, draft, amount, tokenFee, sourceAddress, password, walletId, network } = context
   const identityId = draft.from.identityId ?? ''
   const recipient = draft.to.recipient
   const fromAddress = sourceAddress ?? undefined
@@ -84,6 +86,13 @@ const startTransfer = async (context: TransferContext): Promise<TransferResult> 
     case 'tokenTransfer':
       if (draft.asset.type !== 'token') throw new Error('No token selected')
       return await done(api.tokenTransfer(identityId, draft.asset.tokenId, recipient, amount, password))
+    case 'tokenShield':
+      if (draft.asset.type !== 'token') throw new Error('No token selected')
+      return await done(api.shieldToken(identityId, draft.asset.tokenId, amount, password, isShieldToMyself(draft) ? undefined : recipient))
+    case 'tokenUnshield':
+    case 'shieldedTokenTransfer':
+      if (draft.asset.type !== 'token' || identityId === '' || tokenFee == null) throw new Error('Shielded token transfer is missing a token, fee estimate or signing identity')
+      return await done(api.spendShieldedToken(identityId, draft.asset.tokenId, recipient, amount, password, mode === 'tokenUnshield', tokenFee))
     case 'identityWithdraw':
       return await done(api.identityWithdraw(identityId, recipient, amount, password))
     case 'fund':
@@ -108,7 +117,7 @@ const startTransfer = async (context: TransferContext): Promise<TransferResult> 
 }
 
 // Checks the password and starts the transfer of the current draft.
-export function useTransferSubmit ({ api, mode, draft, amount, sourceAddress, walletId, network, track }: TransferSubmitParams): {
+export function useTransferSubmit ({ api, mode, draft, amount, tokenFee, sourceAddress, walletId, network, track }: TransferSubmitParams): {
   isChecking: boolean
   submit: (password: string) => Promise<'started' | 'invalidPassword' | 'ignored'>
 } {
@@ -129,12 +138,12 @@ export function useTransferSubmit ({ api, mode, draft, amount, sourceAddress, wa
     const shielded = SHIELDED_MODES.includes(mode) || (mode === 'coreShield' && isShieldToMyself(draft))
 
     track(async () => {
-      const result = await startTransfer({ api, mode, draft, amount, sourceAddress, password, walletId: walletId ?? undefined, network })
+      const result = await startTransfer({ api, mode, draft, amount, tokenFee, sourceAddress, password, walletId: walletId ?? undefined, network })
       if (shielded) api.syncShieldedNotes(password, walletId ?? undefined, network).catch(e => console.log('syncShieldedNotes error', e))
       return result
     })
     return 'started'
-  }, [api, mode, draft, amount, sourceAddress, walletId, network, track])
+  }, [api, mode, draft, amount, tokenFee, sourceAddress, walletId, network, track])
 
   return { isChecking, submit }
 }

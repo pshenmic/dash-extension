@@ -46,12 +46,31 @@ describe('transferDraftReducer', () => {
     expect(next.to).toEqual({ ...DRAFT.to, recipient: '', shieldToMyself: false })
   })
 
-  it('locks a token to identity -> identity and resets the amount', () => {
+  it('falls back to the identity destination for an unsupported token target', () => {
     const draft = { ...DRAFT, from: { ...DRAFT.from, type: 'platformAddress' as const } }
     const next = transferDraftReducer(draft, { type: 'setAsset', asset: { type: 'token', tokenId: 't' }, capabilities: SEED })
 
     expect([next.from.type, next.to.type]).toEqual(['identity', 'identity'])
     expect(next.amount).toBe('')
+  })
+
+  it('keeps the shielded destination when changing the asset to a token', () => {
+    const address = 'dash1shielded'
+    const draft = { ...DRAFT, to: { type: 'shielded' as const, recipient: address, shieldToMyself: false } }
+    const next = transferDraftReducer(draft, { type: 'setAsset', asset: { type: 'token', tokenId: 't' }, capabilities: SEED })
+
+    expect(next.from.type).toBe('identity')
+    expect(next.to).toEqual(draft.to)
+    expect(next.amount).toBe('')
+  })
+
+  it('keeps a shielded source when selecting a token and resets the asset when changing sources', () => {
+    const shielded = transferDraftReducer(DRAFT, { type: 'setFromType', endpointType: 'shielded', capabilities: SEED })
+    const token = transferDraftReducer(shielded, { type: 'setAsset', asset: { type: 'token', tokenId: 't' }, capabilities: SEED })
+
+    expect(token.from.type).toBe('shielded')
+    expect(token.to.type).toBe('identity')
+    expect(transferDraftReducer(token, { type: 'setFromType', endpointType: 'identity', capabilities: SEED }).asset).toEqual({ type: 'dash' })
   })
 
   it('seeds Advanced recipients from the Simple recipient and amount', () => {

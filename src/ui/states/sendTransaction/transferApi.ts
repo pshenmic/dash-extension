@@ -7,6 +7,8 @@ import { getStateTransitionKeyRequirements, loadSigningKeys, pickSigningKey } fr
 import { WITHDRAWAL_POOLING } from '../../../constants'
 import type { NetworkType, PrivateAPIClient } from '../../../types'
 import type { EstimateWithdrawalFeePayload } from '../../../types/messages/payloads/EstimateWithdrawalFeePayload'
+import type { SelectableToken } from '../../components/controls'
+import type { ShieldedTokenBalance } from '../../../types/ShieldedTokens'
 import type { PendingAssetLock } from '../../../types/messages/response/ListPendingAssetLocksResponse'
 import { trackShieldedSync } from '../../utils/shieldedSync'
 
@@ -117,6 +119,59 @@ export class TransferApi {
     const baseTransition = await this.sdk.tokens.createBaseTransition(tokenId, identityId)
     const stateTransition = this.sdk.tokens.createStateTransition(baseTransition, identityId, 'transfer', { identityId: recipientId, amount })
     return await signAndBroadcast(this.sdk, this.extensionAPI, identityId, stateTransition, password, true)
+  }
+
+  async shieldToken (identityId: string, tokenId: string, amount: bigint, password: string, toShieldedAddress?: string): Promise<TransferTxResult> {
+    const signing = await this.shieldedTokenSigning(identityId, tokenId, amount, password)
+    const { stHash } = await this.extensionAPI.shieldToken({ ...signing, toShieldedAddress })
+
+    return { txHash: stHash }
+  }
+
+  private async shieldedTokenSigning (identity: string, tokenId: string, amount: bigint, password: string): Promise<{ identity: string, keyId: number, tokenId: string, amount: string, password: string }> {
+    const keys = await loadSigningKeys(this.sdk, this.extensionAPI, identity)
+    const key = pickSigningKey(keys, [{ purpose: 'AUTHENTICATION', securityLevel: 'CRITICAL' }])
+
+    if (key == null) throw new Error('This identity has no private key that can sign a shielded token transfer')
+
+    return { identity, keyId: key.keyId, tokenId, amount: amount.toString(), password }
+  }
+
+  async spendShieldedToken (identityId: string, tokenId: string, recipient: string, amount: bigint, password: string, unshield: boolean, fee: bigint): Promise<TransferTxResult> {
+    const credits = await this.sdk.identities.getIdentityBalance(identityId)
+    if (credits < fee) throw new Error('The fee-paying identity has insufficient Dash credits')
+
+    const signing = await this.shieldedTokenSigning(identityId, tokenId, amount, password)
+    const { stHash } = unshield
+      ? await this.extensionAPI.unshieldToken({ ...signing, recipientId: recipient })
+      : await this.extensionAPI.sendShieldedTokenTransfer({ ...signing, toShieldedAddress: recipient })
+    return { txHash: stHash }
+  }
+
+  async listShieldedTokenBalances (password: string, tokenIds?: string[]): Promise<ShieldedTokenBalance[]> {
+    return (await this.extensionAPI.getShieldedTokenBalances(password, tokenIds)).balances
+  }
+
+  async shieldedTokenDetails (tokenId: string): Promise<{ hasShieldedPool: boolean } & Pick<SelectableToken, 'decimals' | 'localizations'>> {
+    const { dataContractId, tokenContractPosition } = await this.sdk.tokens.getTokenContractInfo(tokenId)
+    const contract = await this.sdk.dataContracts.getDataContractByIdentifier(dataContractId)
+    const config = contract.tokens.find(token => token.position === tokenContractPosition)?.tokenConfiguration
+
+    if (config == null) throw new Error('Token configuration was not found')
+
+    const { decimals, localizations } = config.conventions
+    const name = localizations.en ?? Object.values(localizations)[0]
+
+    return {
+      hasShieldedPool: config.hasShieldedPool,
+      decimals,
+      localizations: name != null ? { en: { singularForm: name.singularForm, pluralForm: name.pluralForm, shouldCapitalize: name.shouldCapitalize } } : {}
+    }
+  }
+
+  async estimateShieldedTokenTransfer (tokenId: string, password: string, amount?: bigint): Promise<{ fee: bigint, maxAmount: bigint, balance: bigint }> {
+    const estimate = await this.extensionAPI.estimateShieldedTokenTransfer({ tokenId, password, amount: amount?.toString() })
+    return { fee: BigInt(estimate.feeCredits), maxAmount: BigInt(estimate.maxAmount), balance: BigInt(estimate.balance) }
   }
 
   async fund (identityId: string, toAddress: string, amountCredits: bigint, password: string): Promise<TransferTxResult> {
