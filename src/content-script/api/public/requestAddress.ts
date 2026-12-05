@@ -1,10 +1,12 @@
 import { PublicAPIContext, PublicAPIHandler } from '../PublicAPIHandler'
 import { EventData } from '../../../types/EventData'
-import { AddressRequestsRepository } from '../../repository/AddressRequestsRepository'
+import type { RepositoryScope } from '../../../types/RepositoryScope'
+import type { AddressRequest } from '../../../types/AddressRequest'
 import { AddressRequestType } from '../../../types/enums/AddressRequestType'
 import { RequestAddressPayload } from '../../../types/messages/payloads/RequestAddressPayload'
 import { RequestAddressResponse } from '../../../types/messages/response/RequestAddressResponse'
-import { addressRequestId } from '../../../utils/addressRequest'
+
+export type AddressRequestQueue = (type: AddressRequestType, origin: string, scope: RepositoryScope) => Promise<AddressRequest>
 
 /**
  * Queues a website's ask for an address of this wallet.
@@ -20,24 +22,23 @@ import { addressRequestId } from '../../../utils/addressRequest'
  * boundary either way - the figures that help them choose stay on the screen.
  */
 export class RequestAddressHandler implements PublicAPIHandler {
-  addressRequestsRepository: AddressRequestsRepository
+  queue: AddressRequestQueue
 
-  constructor (addressRequestsRepository: AddressRequestsRepository) {
-    this.addressRequestsRepository = addressRequestsRepository
+  constructor (queue: AddressRequestQueue) {
+    this.queue = queue
   }
 
   async handle (event: EventData, context: PublicAPIContext): Promise<RequestAddressResponse> {
     const payload: RequestAddressPayload = event.payload
 
-    const id = addressRequestId(context.origin, payload.type)
-
-    // Asking again is how a page polls, so an existing request comes back
-    // rather than being queued a second time.
-    const request = await this.addressRequestsRepository.create(id, context.origin, payload.type)
+    if (context.scope == null) {
+      throw new Error('Request scope is required')
+    }
+    const request = await this.queue(payload.type, context.origin, context.scope)
 
     return {
       request,
-      redirectUrl: `chrome-extension://${chrome.runtime.id}/index.html#/request-address/${id}`
+      redirectUrl: `chrome-extension://${chrome.runtime.id}/index.html#/request-address/${request.id}`
     }
   }
 

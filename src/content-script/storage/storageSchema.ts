@@ -179,10 +179,10 @@ export interface AddressRequestsStoreSchema {
   [id: string]: AddressRequestStoreSchema
 }
 
-// A website's ask for one of this wallet's Core addresses. Keyed by the hash of
-// the origin and the kind asked for, so a page polling for its answer finds the
-// record it already made.
+// A website's address request, keyed by its unique instance id.
 export interface AddressRequestStoreSchema {
+  // Absent on unsafe legacy records; not part of the public result.
+  requestKey?: string
   id: string
   origin: string
   // AddressRequestType: receive or send.

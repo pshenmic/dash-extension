@@ -17,7 +17,8 @@ import { GetCoreBalanceResponse } from '../types/messages/response/GetCoreBalanc
  * document, so it never has it, and the allocation throws.
  *
  * The public API owns website authorization and response filtering. It asks
- * the offscreen backend to decode transitions and read the Core balance.
+ * the offscreen backend to decode transitions, read the Core balance and
+ * persist website requests under extension-origin queue locks.
  */
 export async function initApp (): Promise<void> {
   const extensionStorageAdapter = new ExtensionStorageAdapter()
@@ -60,7 +61,8 @@ export async function initApp (): Promise<void> {
     return { balance }
   }
 
-  const publicAPI = new PublicAPI(extensionStorageAdapter, inspectStateTransition, readCoreBalance)
+  const publicAPI = new PublicAPI(extensionStorageAdapter, inspectStateTransition, readCoreBalance,
+    async (type, origin, scope) => await askBackend(MessagingMethods.REQUEST_ADDRESS, { type, origin, scope }))
 
   publicAPI.listen()
 

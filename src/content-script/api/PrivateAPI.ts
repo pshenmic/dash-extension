@@ -1,3 +1,4 @@
+import { QueueAddressRequestHandler } from './private/addressRequests/queueAddressRequest'
 import { DashCoreSDK } from 'dash-core-sdk'
 import { Network } from '../../types/enums/Network'
 import { IdentitiesRepository } from '../repository/IdentitiesRepository'
@@ -258,6 +259,7 @@ export class PrivateAPI extends MessageDispatcher {
       [MessagingMethods.GET_SETTINGS]: new GetSettingsHandler(walletSettingsRepository),
       [MessagingMethods.SET_SETTINGS]: new SetSettingsHandler(walletSettingsRepository),
       [MessagingMethods.GET_CORE_RECEIVE_ADDRESS]: new GetCoreReceiveAddressHandler(walletRepository, coreExplorer, this.sdk),
+      [MessagingMethods.REQUEST_ADDRESS]: new QueueAddressRequestHandler(addressRequestsRepository, appConnectRepository),
       [MessagingMethods.GET_ADDRESS_REQUEST]: new GetAddressRequestHandler(addressRequestsRepository, walletRepository, coreExplorer, coreUtxos, this.sdk),
       [MessagingMethods.APPROVE_ADDRESS_REQUEST]: new ApproveAddressRequestHandler(addressRequestsRepository, walletRepository, coreExplorer, coreUtxos, this.sdk),
       [MessagingMethods.REJECT_ADDRESS_REQUEST]: new RejectAddressRequestHandler(addressRequestsRepository),

@@ -1,3 +1,5 @@
+import { bytesToHex } from '../../utils/browser'
+import type { RepositoryScope } from '../../types/RepositoryScope'
 import type { StorageAdapter } from '../storage/storageAdapter'
 import type { AddressRequestsStoreSchema, AddressRequestStoreSchema } from '../storage/storageSchema'
 import { AddressRequestStatus } from '../../types/enums/AddressRequestStatus'
@@ -31,14 +33,20 @@ const toAddressRequest = (request: AddressRequestStoreSchema): AddressRequest =>
 
 export class AddressRequestsRepository {
   storageAdapter: StorageAdapter
+  scope?: RepositoryScope
 
-  constructor (storageAdapter: StorageAdapter) {
+  constructor (storageAdapter: StorageAdapter, scope?: RepositoryScope) {
     this.storageAdapter = storageAdapter
+    this.scope = scope
+  }
+
+  forScope (scope: RepositoryScope): AddressRequestsRepository {
+    return new AddressRequestsRepository(this.storageAdapter, scope)
   }
 
   private async getStorageKey (): Promise<string> {
-    const network = await this.storageAdapter.get('network') as string
-    const walletId = await this.storageAdapter.get('currentWalletId') as string | null
+    const network = this.scope?.network ?? await this.storageAdapter.get('network') as string
+    const walletId = this.scope?.walletId ?? await this.storageAdapter.get('currentWalletId') as string | null
 
     if (walletId == null) {
       throw new Error('Wallet is not chosen')
@@ -47,53 +55,64 @@ export class AddressRequestsRepository {
     return `addressRequests_${network}_${walletId}`
   }
 
+  // Held while the user's answer is carried out, so a second answer waits
+  // instead of revealing an address again. Taken before the short queue lock.
+  async withLock<T> (id: string, operation: () => Promise<T>): Promise<T> {
+    return await navigator.locks.request(`request:${await this.getStorageKey()}:${id}`, operation)
+  }
+
   /**
-   * Queues a request, or returns the one already queued for this origin and
-   * kind.
+   * Queues a request, or returns the one already waiting for the same ask: a
+   * page asks again to poll for its answer, and the request key is what makes
+   * the second ask find the first rather than pile up records.
    *
-   * A page asks again to poll for the answer, so asking twice must not pile up
-   * records or open a second window: the id is the hash of the question, which
-   * makes the second ask find the first.
+   * Only the extension's backend writes here, so one lock over the stored
+   * object is enough. The id a record is known by is random, so the id of a
+   * window that expired can never act on the request that replaced it.
    */
-  async create (id: string, origin: string, type: AddressRequestType): Promise<AddressRequest> {
+  async create (requestKey: string, origin: string, type: AddressRequestType): Promise<AddressRequest> {
     const storageKey = await this.getStorageKey()
-    const requests = (await this.storageAdapter.get(storageKey) ?? {}) as AddressRequestsStoreSchema
+    return await navigator.locks.request(`queue:${storageKey}`, async () => {
+      const requests = (await this.storageAdapter.get(storageKey) ?? {}) as AddressRequestsStoreSchema
 
-    const now = Date.now()
-    const existing = requests[id]
+      const now = Date.now()
+      const existing = Object.values(requests).find(request => request.requestKey === requestKey && !isExpired(request, now))
 
-    if (existing != null && !isExpired(existing, now)) {
-      return toAddressRequest(existing)
-    }
-
-    const kept: AddressRequestsStoreSchema = {}
-
-    for (const [key, request] of Object.entries(requests)) {
-      if (!isExpired(request, now)) {
-        kept[key] = request
+      if (existing != null) {
+        return toAddressRequest(existing)
       }
-    }
 
-    if (Object.keys(kept).length >= MAX_STORED_ADDRESS_REQUESTS) {
-      throw new Error('Too many address requests are waiting for approval. Approve or reject them first.')
-    }
+      const kept: AddressRequestsStoreSchema = {}
 
-    const request: AddressRequestStoreSchema = {
-      id,
-      origin,
-      type,
-      status: AddressRequestStatus.pending,
-      addresses: null,
-      error: null,
-      createdAt: now,
-      resolvedAt: null
-    }
+      for (const [key, request] of Object.entries(requests)) {
+        if (request.requestKey != null && !isExpired(request, now)) {
+          kept[key] = request
+        }
+      }
 
-    kept[id] = request
+      if (Object.keys(kept).length >= MAX_STORED_ADDRESS_REQUESTS) {
+        throw new Error('Too many address requests are waiting for approval. Approve or reject them first.')
+      }
 
-    await this.storageAdapter.set(storageKey, kept)
+      const id = bytesToHex(crypto.getRandomValues(new Uint8Array(32)))
+      const request: AddressRequestStoreSchema = {
+        id,
+        requestKey,
+        origin,
+        type,
+        status: AddressRequestStatus.pending,
+        addresses: null,
+        error: null,
+        createdAt: now,
+        resolvedAt: null
+      }
 
-    return toAddressRequest(request)
+      kept[id] = request
+
+      await this.storageAdapter.set(storageKey, kept)
+
+      return toAddressRequest(request)
+    })
   }
 
   async getById (id: string): Promise<AddressRequest | null> {
@@ -102,7 +121,7 @@ export class AddressRequestsRepository {
 
     const request = requests[id]
 
-    return request == null ? null : toAddressRequest(request)
+    return request == null || request.requestKey == null || isExpired(request, Date.now()) ? null : toAddressRequest(request)
   }
 
   // The user picked these addresses, and the website gets exactly them.
@@ -125,19 +144,28 @@ export class AddressRequestsRepository {
 
   private async write (id: string, change: (request: AddressRequestStoreSchema) => void): Promise<AddressRequest> {
     const storageKey = await this.getStorageKey()
-    const requests = (await this.storageAdapter.get(storageKey) ?? {}) as AddressRequestsStoreSchema
+    return await navigator.locks.request(`queue:${storageKey}`, async () => {
+      const requests = (await this.storageAdapter.get(storageKey) ?? {}) as AddressRequestsStoreSchema
 
-    const request = requests[id]
+      const request = requests[id]
 
-    if (request == null) {
-      throw new Error(`Address request ${id} not found`)
-    }
+      if (request == null || request.requestKey == null) {
+        throw new Error(`Address request ${id} not found`)
+      }
 
-    change(request)
-    request.resolvedAt = Date.now()
+      if (isExpired(request, Date.now())) {
+        throw new Error(`Address request ${id} expired`)
+      }
+      if (request.status !== AddressRequestStatus.pending) {
+        throw new Error(`Address request ${id} is already ${request.status}`)
+      }
 
-    await this.storageAdapter.set(storageKey, requests)
+      change(request)
+      request.resolvedAt = Date.now()
 
-    return toAddressRequest(request)
+      await this.storageAdapter.set(storageKey, requests)
+
+      return toAddressRequest(request)
+    })
   }
 }

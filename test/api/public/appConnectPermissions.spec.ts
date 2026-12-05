@@ -1,3 +1,4 @@
+import { installWebLocks } from '../../helpers/webLocks'
 import { DashPlatformSDK } from 'dash-platform-sdk'
 import { DashCoreSDK } from 'dash-core-sdk'
 import { base64 } from '@scure/base'
@@ -21,6 +22,9 @@ import { MAX_STATE_TRANSITION_SIZE_BASE64 } from '../../../src/constants'
 // PublicAPI.handleMessage, the same entry point a page's postMessage reaches,
 // so the authorization that sits in front of the handlers is covered too.
 describe('what a connected website may see', () => {
+  let uninstallLocks: () => void
+  beforeAll(() => { uninstallLocks = installWebLocks() })
+  afterAll(() => { uninstallLocks() })
   const origin = 'https://app.example.com'
   const identityA = 'HT3pUBM1Uv2mKgdPEN1gxa7A4PdsvNY89aJbdSKQb5wR'
   const identityB = '2HPEBQW4JgatyogjFc5KdYzAXaPAyTEG4ShYYKS7w643'
@@ -85,7 +89,8 @@ describe('what a connected website may see', () => {
     // test covers who may ask rather than how the sum is computed.
     readCoreBalance = jest.fn(async () => ({ balance: '123456789' }))
 
-    publicAPI = new PublicAPI(storage, async (encoded) => inspector.inspect(encoded), readCoreBalance)
+    publicAPI = new PublicAPI(storage, async (encoded) => inspector.inspect(encoded), readCoreBalance,
+      async (type, origin, scope) => await privateAPIClient._rpcCall(MessagingMethods.REQUEST_ADDRESS, { type, origin, scope }))
 
     await connect()
 

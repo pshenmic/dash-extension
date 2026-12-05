@@ -36,7 +36,16 @@ export class GetAddressRequestHandler implements APIHandler {
   async handle (event: EventData): Promise<GetAddressRequestResponse> {
     const payload: GetAddressRequestPayload = event.payload
 
-    const request = await this.addressRequestsRepository.getById(payload.id)
+    const wallet = await this.walletRepository.getCurrent()
+
+    if (wallet == null) {
+      throw new Error('No wallet is chosen')
+    }
+
+    // The record and the candidates the screen shows come from this one wallet.
+    const scope = { network: wallet.network, walletId: wallet.walletId }
+
+    const request = await this.addressRequestsRepository.forScope(scope).getById(payload.id)
 
     if (request == null) {
       throw new Error(`Address request ${payload.id} not found`)
@@ -44,7 +53,7 @@ export class GetAddressRequestHandler implements APIHandler {
 
     try {
       const candidates = await listAddressCandidates(
-        request.type, this.walletRepository, this.coreExplorer, this.coreUtxos, this.sdk
+        request.type, this.walletRepository.forScope(scope), this.coreExplorer, this.coreUtxos, this.sdk
       )
 
       return { request, candidates }

@@ -1,17 +1,12 @@
+import type { RepositoryScope } from '../types/RepositoryScope'
 import hash from 'hash.js'
 import { utf8ToBytes } from './browser'
 import { AddressRequestType } from '../types/enums/AddressRequestType'
 
 /**
- * The id an address request is stored under: the hash of the origin and the
- * kind of address asked for.
- *
- * Content-addressed for the same reason a signature request is. A page polls by
- * asking again, and the poll has to find the record it already made rather than
- * queue another one and open a second window. One request per origin and kind
- * at a time follows from that, which is also what the user expects to see.
- *
- * The id is derived here and never taken from the page.
+ * Deterministic lookup key for the request data, origin and wallet/network.
+ * Polling finds the active instance by this key in the bounded backend queue.
+ * Each new instance has its own secure random id, unrelated to this key.
  */
-export const addressRequestId = (origin: string, type: AddressRequestType): string =>
-  hash.sha256().update(utf8ToBytes(`${origin}\n${type}`)).digest('hex')
+export const addressRequestKey = (origin: string, type: AddressRequestType, scope?: RepositoryScope): string =>
+  hash.sha256().update(utf8ToBytes(JSON.stringify([origin, type, scope?.network, scope?.walletId]))).digest('hex')

@@ -1,3 +1,4 @@
+import type { RepositoryScope } from '../../types/RepositoryScope'
 import { AppConnect } from '../../types'
 import { EventData } from '../../types/EventData'
 
@@ -8,6 +9,7 @@ import { EventData } from '../../types/EventData'
  * CONNECT_APP is allowed to be.
  */
 export interface PublicAPIContext {
+  scope?: RepositoryScope
   origin: string
   appConnect: AppConnect | null
 }

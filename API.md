@@ -218,7 +218,7 @@ Needs an approved connection. The wallet uses this same method name on its own i
 }
 ```
 
-Repeating a request of the same type returns its current status, which is how the signer polls for a decision. The id is the hash of the origin and the type, so one question is open at a time and a poll never opens a second window.
+Repeating a request of the same type returns its current status, which is how the signer polls for a decision: the ask is found again by the origin, the type and the wallet, so one question is open at a time and a poll never opens a second window.
 
 A pending request is forgotten after an hour, an answered one after three minutes - past the page's own timeout nobody is waiting for that answer, and the next ask is a new question for the user. The extension keeps a bounded number of requests per wallet.
 
@@ -253,3 +253,5 @@ The approval screen a `REQUEST_ADDRESS` opens uses three of them:
 | `REJECT_ADDRESS_REQUEST` | `{ id }` | the rejected request |
 
 None of them takes a password: nothing is signed, and the addresses come from the cached account xpub.
+
+The id a queued request is known by is opaque and belongs to that request alone: asking again while it is waiting returns the same one, but a request that expired is replaced by a new one under a different id, and the old id answers nothing. A screen holding an id that is gone should send the user back to the website to ask again.
