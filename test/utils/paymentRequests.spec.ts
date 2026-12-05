@@ -1,16 +1,12 @@
 import {
   applyPaymentCancellation,
   isPaymentRequestExpired,
-  PAYMENT_ROUTES,
-  paymentSourcesFor,
   toPaymentRequestView,
   validatePaymentAmount
 } from '../../src/utils/paymentRequests'
 import { PaymentRequest } from '../../src/types/PaymentRequest'
 import { PaymentRequestStatus } from '../../src/types/enums/PaymentRequestStatus'
 import { PAYMENT_REQUEST_TTL_MS } from '../../src/constants'
-import { PaymentRouter } from '../../src/content-script/api/private/payments/PaymentRouter'
-import { CoreToCorePaymentRoute } from '../../src/content-script/api/private/payments/CoreToCorePaymentRoute'
 
 const request = (overrides: Partial<PaymentRequest> = {}): PaymentRequest => ({
   id: 'r1',
@@ -93,28 +89,5 @@ describe('toPaymentRequestView', () => {
     }))
 
     expect(view).toEqual({ id: 'r1', status: PaymentRequestStatus.completed, result, error: null })
-  })
-})
-
-describe('payment routes', () => {
-  it('lists Core as the only source, and only for a Core recipient', () => {
-    expect(paymentSourcesFor('core')).toEqual(['core'])
-    expect(paymentSourcesFor('platform')).toEqual([])
-    expect(paymentSourcesFor('orchard')).toEqual([])
-  })
-
-  it('has a route the backend can run behind every pair it lists', () => {
-    const router = new PaymentRouter([new CoreToCorePaymentRoute({} as any, {} as any)])
-
-    for (const { source, recipient } of PAYMENT_ROUTES) {
-      expect(router.get(source, recipient).source).toBe(source)
-    }
-  })
-
-  it('refuses a pair no route serves, by name', () => {
-    const router = new PaymentRouter([new CoreToCorePaymentRoute({} as any, {} as any)])
-
-    expect(() => router.get('platform', 'core')).toThrow('Paying a Core address from Platform funds is not supported yet')
-    expect(() => router.get('core', 'orchard')).toThrow('Paying an Orchard address from Core funds is not supported yet')
   })
 })

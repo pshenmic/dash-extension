@@ -9,15 +9,28 @@ import {
 import { PaymentRequestStatus } from '../types/enums/PaymentRequestStatus'
 import { CORE_DUST_THRESHOLD, MAX_PAYMENT_DUFFS, PAYMENT_REQUEST_TTL_MS } from '../constants'
 
-// The (source, recipient) pairs a payment request can be paid by. The website
-// side refuses a recipient no source reaches before it opens any window, and
-// the backend's router serves exactly these.
-export const PAYMENT_ROUTES: ReadonlyArray<{ source: PaymentSourceType, recipient: PaymentAddressType }> = [
-  { source: 'core', recipient: 'core' }
-]
+const RECIPIENT_LABELS: Record<PaymentAddressType, string> = {
+  core: 'a Core address',
+  platform: 'a Platform address',
+  orchard: 'an Orchard address'
+}
 
-export const paymentSourcesFor = (recipient: PaymentAddressType): PaymentSourceType[] =>
-  PAYMENT_ROUTES.filter(route => route.recipient === recipient).map(route => route.source)
+const SOURCE_LABELS: Record<PaymentSourceType, string> = {
+  core: 'Core',
+  platform: 'Platform',
+  orchard: 'shielded'
+}
+
+// Core out of Core funds is the only payment there is today. The API keeps the
+// three kinds of address and source, so a pair that cannot be paid is named
+// rather than silently narrowed.
+export const validateCorePayment = (source: PaymentSourceType, recipient: PaymentAddressType): string | null => {
+  if (source === 'core' && recipient === 'core') {
+    return null
+  }
+
+  return `Paying ${RECIPIENT_LABELS[recipient]} from ${SOURCE_LABELS[source]} funds is not supported yet`
+}
 
 const CANCELLATION_MESSAGES: Record<PaymentCancellationReason, string> = {
   closed: 'Payment was rejected: the confirmation window was closed',

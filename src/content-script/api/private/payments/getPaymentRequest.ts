@@ -4,7 +4,7 @@ import { PaymentRequestsRepository } from '../../../repository/PaymentRequestsRe
 import { WalletRepository } from '../../../repository/WalletRepository'
 import { GetPaymentRequestPayload } from '../../../../types/messages/payloads/GetPaymentRequestPayload'
 import { GetPaymentRequestResponse } from '../../../../types/messages/response/GetPaymentRequestResponse'
-import { applyPaymentCancellation, paymentSourcesFor } from '../../../../utils/paymentRequests'
+import { applyPaymentCancellation } from '../../../../utils/paymentRequests'
 
 // A website's payment request as the confirmation page shows it: what the
 // website asked for, where it stands, and what it can be paid from. Read only -
@@ -31,7 +31,7 @@ export class GetPaymentRequestHandler implements APIHandler {
 
     return {
       request: applyPaymentCancellation(request, cancellation),
-      sources: paymentSourcesFor(request.addressType),
+      sources: request.addressType === 'core' ? ['core'] : [],
       contextChanged: wallet?.walletId !== request.walletId || wallet.network !== request.network
     }
   }

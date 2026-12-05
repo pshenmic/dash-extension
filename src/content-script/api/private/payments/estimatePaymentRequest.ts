@@ -2,11 +2,11 @@ import { APIHandler } from '../../APIHandler'
 import { EventData } from '../../../../types/EventData'
 import { PaymentRequestsRepository } from '../../../repository/PaymentRequestsRepository'
 import { WalletRepository } from '../../../repository/WalletRepository'
-import { PaymentRouter } from './PaymentRouter'
+import { CoreSpendService } from '../../../services/CoreSpendService'
 import { EstimatePaymentRequestPayload } from '../../../../types/messages/payloads/EstimatePaymentRequestPayload'
 import { EstimatePaymentRequestResponse } from '../../../../types/messages/response/EstimatePaymentRequestResponse'
 import { PaymentRequestStatus } from '../../../../types/enums/PaymentRequestStatus'
-import { applyPaymentCancellation } from '../../../../utils/paymentRequests'
+import { applyPaymentCancellation, validateCorePayment } from '../../../../utils/paymentRequests'
 
 const SOURCES = ['core', 'platform', 'orchard']
 
@@ -17,12 +17,12 @@ const SOURCES = ['core', 'platform', 'orchard']
 export class EstimatePaymentRequestHandler implements APIHandler {
   paymentRequestsRepository: PaymentRequestsRepository
   walletRepository: WalletRepository
-  router: PaymentRouter
+  coreSpend: CoreSpendService
 
-  constructor (paymentRequestsRepository: PaymentRequestsRepository, walletRepository: WalletRepository, router: PaymentRouter) {
+  constructor (paymentRequestsRepository: PaymentRequestsRepository, walletRepository: WalletRepository, coreSpend: CoreSpendService) {
     this.paymentRequestsRepository = paymentRequestsRepository
     this.walletRepository = walletRepository
-    this.router = router
+    this.coreSpend = coreSpend
   }
 
   async handle (event: EventData): Promise<EstimatePaymentRequestResponse> {
@@ -46,15 +46,36 @@ export class EstimatePaymentRequestHandler implements APIHandler {
       throw new Error('The wallet or network changed after the website asked: this request can no longer be paid')
     }
 
-    const route = this.router.get(payload.source, request.addressType)
+    const unsupported = validateCorePayment(payload.source, request.addressType)
+
+    if (unsupported != null) {
+      throw new Error(unsupported)
+    }
+
+    if (current.type !== 'seedphrase') {
+      throw new Error('Paying from Core is only supported for a seedphrase wallet')
+    }
+
     const walletRepository = this.walletRepository.forScope({ network: request.network, walletId: request.walletId })
-    const quote = await route.quote(request, { wallet: current, walletRepository })
+    const xpub = await walletRepository.getCoreAccountXpub(0)
+
+    if (xpub == null) {
+      throw new Error('Core addresses of this wallet are not initialized yet: unlock the wallet in the extension first')
+    }
+
+    const plan = await this.coreSpend.plan({
+      wallet: current,
+      xpub,
+      account: 0,
+      outputs: [{ address: request.address, amountDuffs: BigInt(request.amountDuffs) }],
+      fromAddress: request.fromAddress ?? undefined
+    })
 
     return {
       source: payload.source,
-      amountDuffs: quote.amountDuffs.toString(),
-      feeDuffs: quote.feeDuffs.toString(),
-      totalDuffs: (quote.amountDuffs + quote.feeDuffs).toString()
+      amountDuffs: plan.amountDuffs.toString(),
+      feeDuffs: plan.feeDuffs.toString(),
+      totalDuffs: (plan.amountDuffs + plan.feeDuffs).toString()
     }
   }
 
