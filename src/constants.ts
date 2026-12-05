@@ -201,6 +201,12 @@ export const MAX_STATE_TRANSITION_SIZE_BASE64 = 512 * 1024
 export const MAX_STATE_TRANSITIONS_SIZE_BASE64 = 4 * 1024 * 1024
 export const MAX_STORED_STATE_TRANSITIONS = 200
 
+// A signed message is something a person reads before approving, so it is
+// bounded by what a human will actually read rather than by storage.
+export const MAX_SIGNED_MESSAGE_LENGTH = 4096
+
+export const MAX_STORED_MESSAGE_SIGNATURES = 50
+
 // ── Auto-lock ────────────────────────────────────────────────────────────────
 // Idle time after which the UI asks for the password again.
 export const AUTO_LOCK_TIMEOUT_MS = 15 * 60 * 1000

@@ -54,6 +54,27 @@ export interface StateTransitionsStoreSchema {
   [hash: string]: StateTransitionStoreSchema
 }
 
+export interface MessageSignaturesStoreSchema {
+  [id: string]: MessageSignatureStoreSchema
+}
+
+// A website signing request keyed by its unique instance id. The bounded
+// queue is scanned by requestKey to find the active polling instance.
+export interface MessageSignatureStoreSchema {
+  // Absent on unsafe legacy records; not part of the public result.
+  requestKey?: string
+  id: string
+  origin: string
+  message: string
+  // Core address of the wallet whose key signs.
+  address: string
+  status: string
+  signature: string | null
+  error: string | null
+  createdAt: number
+  resolvedAt: number | null
+}
+
 export interface StateTransitionStoreSchema {
   unsignedHash: string
   signedHash: string | null
