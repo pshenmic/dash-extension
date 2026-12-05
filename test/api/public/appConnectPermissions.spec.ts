@@ -290,6 +290,14 @@ describe('what a connected website may see', () => {
     })
   })
 
+  it.each([
+    MessagingMethods.GET_SHIELDED_TOKEN_BALANCE, MessagingMethods.GET_SHIELDED_TOKEN_BALANCES,
+    MessagingMethods.SHIELD_TOKEN, MessagingMethods.UNSHIELD_TOKEN,
+    MessagingMethods.SEND_SHIELDED_TOKEN_TRANSFER, MessagingMethods.ESTIMATE_SHIELDED_TOKEN_TRANSFER
+  ])('does not expose private token method %s to websites', async method => {
+    await expect(call(method, {})).rejects.toThrow(`Could not find handler for method ${method}`)
+  })
+
   describe('the wallet API', () => {
     it('is not reachable from a page', async () => {
       await expect(call(MessagingMethods.GET_ALL_WALLETS, {}))

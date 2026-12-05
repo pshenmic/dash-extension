@@ -52,12 +52,13 @@ export class ShieldedTokensRepository {
   // changes nothing, so callers need not check first.
   async remember (tokenId: string): Promise<void> {
     const storageKey = await this.getStorageKey()
-    const tokenIds = (await this.storageAdapter.get(storageKey) ?? []) as string[]
-
-    if (tokenIds.includes(tokenId)) {
-      return
-    }
-
-    await this.storageAdapter.set(storageKey, [...tokenIds, tokenId])
+    // Only private extension handlers write this list; all writers therefore
+    // share the extension origin's lock manager, unlike page-side queues.
+    await navigator.locks.request(storageKey, async () => {
+      const tokenIds = (await this.storageAdapter.get(storageKey) ?? []) as string[]
+      if (!tokenIds.includes(tokenId)) {
+        await this.storageAdapter.set(storageKey, [...tokenIds, tokenId])
+      }
+    })
   }
 }

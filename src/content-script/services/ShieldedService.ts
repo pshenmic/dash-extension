@@ -68,15 +68,17 @@ export class ShieldedService {
   // selected network, so any other network gets its own instance, created once and
   // shared by every copy of this service. Sync phases are shared too, so a phase
   // set while syncing one network is visible through the base instance.
-  forNetwork (network: NetworkType): ShieldedService {
-    if (this.sdk.getNetwork() === network) {
+  // Financial token operations use a dedicated cached SDK so SWITCH_NETWORK
+  // cannot repoint a proof or confirmation while it is in flight.
+  forNetwork (network: NetworkType, isolated: boolean = false): ShieldedService {
+    if (!isolated && this.sdk.getNetwork() === network) {
       return this
     }
 
     let sdk = this.shared.sdks.get(network)
 
     if (sdk == null) {
-      sdk = new DashPlatformSDK({ network: Network[network], shielded: new DashPlatformShielded() })
+      sdk = new DashPlatformSDK({ ...(isolated ? this.sdk.options : {}), network: Network[network], shielded: new DashPlatformShielded() })
       this.shared.sdks.set(network, sdk)
     }
 
@@ -234,10 +236,20 @@ export class ShieldedService {
    * made of the proof. Anything short of all of them present leaves the original
    * error standing: a success nobody can prove must not be reported as one.
    */
-  async confirmSpend (stateTransition: StateTransitionWASM, nullifiers: Uint8Array[]): Promise<void> {
+  async confirmSpend (stateTransition: StateTransitionWASM, nullifiers: Uint8Array[], tokenId?: string): Promise<void> {
     try {
       await this.sdk.stateTransitions.waitForStateTransitionResult(stateTransition)
     } catch (e) {
+      if (tokenId != null) {
+        // Another transition can spend the same token notes. Their nullifiers
+        // alone cannot prove that THIS transition paid its intended recipient.
+        const spent = await this.allSpent(nullifiers, tokenId)
+        throw new Error(
+          `Token operation ${stateTransition.hash(false)} could not be confirmed. ` +
+          (spent ? 'Its inputs are spent, but that does not prove this operation executed. ' : '') +
+          `Check its outcome before retrying: ${e instanceof Error ? e.message : String(e)}`
+        )
+      }
       if (!await this.allSpent(nullifiers)) {
         throw e
       }
@@ -255,12 +267,12 @@ export class ShieldedService {
   // True once Platform holds every one of these nullifiers. A query that cannot
   // answer counts as "no": it leaves the caller's own error in place rather than
   // turning a network failure into a reported success.
-  async allSpent (nullifiers: Uint8Array[]): Promise<boolean> {
+  async allSpent (nullifiers: Uint8Array[], tokenId?: string): Promise<boolean> {
     if (nullifiers.length === 0) {
       return false
     }
 
-    const statuses = await this.nullifierStatuses(nullifiers).catch(() => [])
+    const statuses = await this.nullifierStatuses(nullifiers, tokenId).catch(() => [])
     const spent = new Set(statuses.filter(status => status.isSpent).map(status => bytesToHex(status.nullifier)))
 
     return nullifiers.every(nullifier => spent.has(bytesToHex(nullifier)))

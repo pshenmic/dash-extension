@@ -8,7 +8,7 @@ import { DashPlatformSDK } from 'dash-platform-sdk'
 import { ShieldedService } from '../../../services/ShieldedService'
 import { UnshieldTokenPayload } from '../../../../types/messages/payloads/UnshieldTokenPayload'
 import { UnshieldTokenResponse } from '../../../../types/messages/response/UnshieldTokenResponse'
-import { resolveTokenPool, resolveTokenSigner, validateTokenSigningPayload } from './shieldedTokenSigning'
+import { assertTokenNetwork, resolveTokenPool, resolveTokenSigner, validateTokenSigningPayload } from './shieldedTokenSigning'
 
 // Takes tokens back out of their shielded pool into an identity's public token
 // balance. Spends this wallet's notes in that pool and credits `recipientId`, which
@@ -48,17 +48,22 @@ export class UnshieldTokenHandler implements APIHandler {
       throw new Error('Unshielding tokens is only supported for a seedphrase wallet')
     }
 
+    assertTokenNetwork(this.sdk, wallet.network)
+    const shielded = this.shielded.forNetwork(wallet.network, true)
+    const sdk = shielded.sdk
+    const tokens = this.shieldedTokensRepository.forScope({ network: wallet.network, walletId: wallet.walletId })
+
     const account = payload.account ?? 0
     const amount = BigInt(payload.amount)
     const recipientId = payload.recipientId != null && payload.recipientId.length > 0 ? payload.recipientId : payload.identity
-    const seed = this.shielded.deriveSeed(wallet, payload.password)
+    const seed = shielded.deriveSeed(wallet, payload.password)
 
-    const pool = await resolveTokenPool(this.sdk, payload.tokenId)
-    const signer = await resolveTokenSigner(this.sdk, this.identitiesRepository, this.keypairRepository, wallet, pool, payload)
-    const spend = await this.shielded.prepareTokenSpend(seed, wallet.network, account, amount, payload.tokenId, payload.fromAddresses)
+    const pool = await resolveTokenPool(sdk, payload.tokenId)
+    const signer = await resolveTokenSigner(sdk, this.identitiesRepository, this.keypairRepository, wallet, pool, payload)
+    const spend = await shielded.prepareTokenSpend(seed, wallet.network, account, amount, payload.tokenId, payload.fromAddresses)
 
     console.time('[shielded] token unshield: build + prove')
-    const stateTransition = await this.shielded.buildTokenUnshield(pool, signer, { spend, seed, account }, {
+    const stateTransition = await shielded.buildTokenUnshield(pool, signer, { spend, seed, account }, {
       recipientId,
       amount,
       memo: payload.memo
@@ -66,14 +71,27 @@ export class UnshieldTokenHandler implements APIHandler {
     console.timeEnd('[shielded] token unshield: build + prove')
 
     console.log('[shielded] broadcasting…')
-    await this.sdk.stateTransitions.broadcast(stateTransition)
+    assertTokenNetwork(sdk, wallet.network)
+    try {
+      await sdk.stateTransitions.broadcast(stateTransition)
+    } catch (e) {
+      throw new Error(
+        `Broadcast failed for token operation ${stateTransition.hash(false)}; its outcome may be unknown. ` +
+        `Check it before retrying: ${e instanceof Error ? e.message : String(e)}`
+      )
+    }
     // Not the SDK's wait on its own: a proof it cannot verify would otherwise read
     // as a spend that never happened, and the caller would send another.
-    await this.shielded.confirmSpend(stateTransition, spend.nullifiers)
+    await shielded.confirmSpend(stateTransition, spend.nullifiers, payload.tokenId)
 
     // Remembered only once it landed, so a failed attempt does not put a token
     // the wallet never touched into its list.
-    await this.shieldedTokensRepository.remember(payload.tokenId)
+    try {
+      await tokens.remember(payload.tokenId)
+    } catch (e) {
+      // The confirmed transfer must not look failed because local metadata did.
+      console.error(`[shielded] Token operation ${stateTransition.hash(false)} confirmed, but token history could not be saved`, e)
+    }
 
     return {
       stHash: stateTransition.hash(false),
