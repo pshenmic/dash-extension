@@ -1,14 +1,13 @@
 import { NetworkType } from './NetworkType'
 import { PaymentRequestStatus } from './enums/PaymentRequestStatus'
-import { PaymentTransaction, TransferResult } from './TransferResult'
+import { TransferResult } from './TransferResult'
 
-// The three layers money can be paid to, and paid from.
-export type PaymentAddressType = 'core' | 'platform' | 'orchard'
-export type PaymentSourceType = 'core' | 'platform' | 'orchard'
-
-// A transaction the payment signed, kept with its bytes until the payment
+// The transaction a confirmation signed, kept with its bytes until the payment
 // completes: a repeat sends the very same transaction instead of paying again.
-export type RecordedPaymentTransaction = PaymentTransaction & { hex?: string }
+export interface SignedPaymentTransaction {
+  txid: string
+  hex: string
+}
 
 /**
  * A website's request to pay an address, and everything that happened to it.
@@ -23,9 +22,8 @@ export interface PaymentRequest {
   origin: string
   network: NetworkType
   walletId: string
-  // Canonical form, as the extension parsed it.
+  // A Core address of `network`.
   address: string
-  addressType: PaymentAddressType
   // What the recipient receives, in duffs. Fees come on top.
   amountDuffs: string
   // The Core address the payment must come out of, as the website asked. Bound
@@ -34,12 +32,10 @@ export interface PaymentRequest {
   fromAddress: string | null
   status: PaymentRequestStatus
   createdAt: number
-  // Set when the user confirms.
-  source: PaymentSourceType | null
   // The fee the user confirmed, in duffs. A payment that would cost more is
   // stopped before it is sent and shown to the user again.
   feeDuffs: string | null
-  transactions: RecordedPaymentTransaction[]
+  transaction: SignedPaymentTransaction | null
   result: TransferResult | null
   // Why it was rejected or failed, or what went wrong in the attempt that left
   // it pending or processing.

@@ -6,7 +6,7 @@ import { PaymentRequestStatus } from '../types/enums/PaymentRequestStatus'
 import { TransferResult } from '../types/TransferResult'
 
 export interface TransferParams {
-  // A Core, Platform or Orchard address of the wallet's current network.
+  // A Core address of the wallet's current network.
   address: string
   // What the recipient receives, in duffs, as a positive integer string.
   amountDuffs: string
@@ -78,9 +78,9 @@ export async function waitForTransfer (
 }
 
 /**
- * Asks the user to pay `amountDuffs` to `address` from a source they choose in
- * the extension. Resolves once the payment is on the network, rejects when the
- * user declines, closes the window, or the payment cannot be made.
+ * Asks the user to pay `amountDuffs` to `address`. Resolves once the payment is
+ * on the network, rejects when the user declines, closes the window, or the
+ * payment cannot be made.
  */
 export async function requestTransfer (publicAPIClient: PublicAPIClient, params: TransferParams): Promise<TransferResult> {
   const created = await publicAPIClient.requestTransfer(params?.address, params?.amountDuffs, params?.fromAddress).catch(e => {

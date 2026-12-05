@@ -7,7 +7,7 @@ import { RequestTransferResponse } from '../../../types/messages/response/Reques
 import { PaymentRequest } from '../../../types/PaymentRequest'
 import { PaymentRequestStatus } from '../../../types/enums/PaymentRequestStatus'
 import { WalletType } from '../../../types/WalletType'
-import { isCoreAddressOf, parsePaymentAddress } from '../../../utils/paymentAddress'
+import { isCoreAddressOf, validatePaymentAddress } from '../../../utils/paymentAddress'
 import { toPaymentRequestView, validatePaymentAmount } from '../../../utils/paymentRequests'
 import { bytesToHex } from '../../../utils/browser'
 
@@ -34,25 +34,21 @@ export class RequestTransferHandler implements PublicAPIHandler {
       throw new Error('No wallet loaded in the extension')
     }
 
-    // Only a seed phrase wallet holds keys for Core, Platform or Orchard funds.
+    // Only a seed phrase wallet holds the keys to pay from.
     if (wallet.type !== WalletType.seedphrase) {
       throw new Error('The current wallet cannot make payments: it has no seed phrase')
     }
 
-    // Core is the only recipient that can be paid, so anything else is refused
-    // here, before any window opens.
-    const recipient = parsePaymentAddress(payload.address, wallet.network)
+    // Refused here, before any window opens.
+    const addressError = validatePaymentAddress(payload.address, wallet.network)
 
-    const amountError = validatePaymentAmount(payload.amountDuffs, recipient.type)
-
-    if (amountError != null) {
-      throw new Error(amountError)
+    if (addressError != null) {
+      throw new Error(addressError)
     }
 
-    // Spending from a named address is a Core transaction's business: Platform
-    // and Orchard funds are not held per address this way. Checked here so the
-    // website is told at once rather than at the confirmation screen. Whether
-    // the address is this wallet's own is checked where its outputs are read.
+    // Checked here so the website is told at once rather than at the
+    // confirmation screen. Whether the address is this wallet's own is checked
+    // where its outputs are read.
     if (payload.fromAddress != null && !isCoreAddressOf(payload.fromAddress, wallet.network)) {
       throw new Error(`fromAddress ${payload.fromAddress} is not a Core address`)
     }
@@ -62,15 +58,13 @@ export class RequestTransferHandler implements PublicAPIHandler {
       origin: context.origin,
       network: wallet.network,
       walletId: wallet.walletId,
-      address: recipient.address,
-      addressType: recipient.type,
+      address: payload.address,
       amountDuffs: payload.amountDuffs,
       fromAddress: payload.fromAddress ?? null,
       status: PaymentRequestStatus.pending,
       createdAt: Date.now(),
-      source: null,
       feeDuffs: null,
-      transactions: [],
+      transaction: null,
       result: null,
       error: null
     }

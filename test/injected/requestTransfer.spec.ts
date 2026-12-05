@@ -19,8 +19,7 @@ const result = {
   id: 'r1',
   address: 'yVUKAMNURsDaGB4GFZgJUmYBoBJTW32stY',
   amountDuffs: '10000000',
-  delivery: 'sent' as const,
-  transactions: [{ type: 'core' as const, txid: 'b'.repeat(64) }]
+  txid: 'b'.repeat(64)
 }
 
 const view = (status: PaymentRequestStatus, extra: object = {}): any => ({ id: 'r1', status, result: null, error: null, ...extra })
@@ -136,11 +135,11 @@ describe('requestTransfer on the page', () => {
   })
 
   it('rejects with an Error when the extension refuses the request', async () => {
-    client.requestTransfer.mockRejectedValueOnce('Payments to a Platform address are not supported yet')
+    client.requestTransfer.mockRejectedValueOnce('notACoreAddress is not a testnet Core address')
 
-    const error = await requestTransfer(client, { address: 'tdash1...', amountDuffs: '1' }).catch(e => e)
+    const error = await requestTransfer(client, { address: 'notACoreAddress', amountDuffs: '10000' }).catch(e => e)
 
     expect(error).toBeInstanceOf(Error)
-    expect(error.message).toBe('Payments to a Platform address are not supported yet')
+    expect(error.message).toBe('notACoreAddress is not a testnet Core address')
   })
 })

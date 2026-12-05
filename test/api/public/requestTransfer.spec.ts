@@ -51,9 +51,9 @@ describe('a website asks to be paid', () => {
     await call(MessagingMethods.REQUEST_TRANSFER, { address: RECIPIENT, amountDuffs: AMOUNT, ...payload }, from)
 
   const confirm = async (id: string): Promise<any> => {
-    const quote = await privateAPIClient.estimatePaymentRequest(id, 'core')
+    const quote = await privateAPIClient.estimatePaymentRequest(id)
 
-    return await privateAPIClient.approvePaymentRequest(id, 'core', quote.feeDuffs, PASSWORD)
+    return await privateAPIClient.approvePaymentRequest(id, quote.feeDuffs, PASSWORD)
   }
 
   beforeAll(() => {
@@ -127,17 +127,16 @@ describe('a website asks to be paid', () => {
       redirectUrl: expect.any(String)
     })
 
-    const { request, sources, contextChanged } = await privateAPIClient.getPaymentRequest(created.id)
+    const { request, contextChanged } = await privateAPIClient.getPaymentRequest(created.id)
 
-    expect(request).toMatchObject({ origin, network: 'testnet', walletId, address: RECIPIENT, addressType: 'core', amountDuffs: AMOUNT })
-    expect(sources).toEqual(['core'])
+    expect(request).toMatchObject({ origin, network: 'testnet', walletId, address: RECIPIENT, amountDuffs: AMOUNT })
     expect(contextChanged).toBe(false)
 
-    const quote = await privateAPIClient.estimatePaymentRequest(created.id, 'core')
+    const quote = await privateAPIClient.estimatePaymentRequest(created.id)
 
-    expect(quote).toEqual({ source: 'core', amountDuffs: AMOUNT, feeDuffs: '226', totalDuffs: '10000226' })
+    expect(quote).toEqual({ amountDuffs: AMOUNT, feeDuffs: '226', totalDuffs: '10000226' })
 
-    await privateAPIClient.approvePaymentRequest(created.id, 'core', quote.feeDuffs, PASSWORD)
+    await privateAPIClient.approvePaymentRequest(created.id, quote.feeDuffs, PASSWORD)
 
     expect(coreSDK.broadcastTransaction).toHaveBeenCalledTimes(1)
 
@@ -154,8 +153,7 @@ describe('a website asks to be paid', () => {
         id: created.id,
         address: RECIPIENT,
         amountDuffs: AMOUNT,
-        delivery: 'sent',
-        transactions: [{ type: 'core', txid: transaction.hash() }]
+        txid: transaction.hash()
       },
       error: null
     })
@@ -165,7 +163,7 @@ describe('a website asks to be paid', () => {
     const { id } = await requestPayment()
 
     const first = await confirm(id)
-    const second = await privateAPIClient.approvePaymentRequest(id, 'core', '226')
+    const second = await privateAPIClient.approvePaymentRequest(id, '226')
 
     expect(second.request.result).toEqual(first.request.result)
     expect(coreSDK.broadcastTransaction).toHaveBeenCalledTimes(1)
@@ -195,19 +193,8 @@ describe('a website asks to be paid', () => {
     await expect(call(MessagingMethods.CANCEL_TRANSFER_REQUEST, { id, reason: 'closed' }, 'https://elsewhere.example')).rejects.toThrow(`Payment request ${id} not found`)
   })
 
-  // A real address of either other layer, refused by the one error the public
-  // scope can give: it reads Core addresses only, because the bech32m parsers
-  // that would tell a Platform or Orchard address from a typo are WebAssembly
-  // a content script cannot load.
-  it('refuses a recipient that cannot be paid yet, before any window opens', async () => {
-    const seed = new Uint8Array(64).fill(7)
-    const platformAddress = (await sdk.keyPair.derivePlatformAddress(seed, 'testnet', 0, 0)).toBech32m('testnet')
-    const orchardAddress = sdk.keyPair.deriveShieldedAddress(seed, 'testnet', 0, 0).toBech32m('testnet')
-
-    await expect(requestPayment({ address: platformAddress }))
-      .rejects.toThrow(`${platformAddress} is not a testnet Core address: payments to a Platform or Orchard address are not supported yet`)
-    await expect(requestPayment({ address: orchardAddress }))
-      .rejects.toThrow('payments to a Platform or Orchard address are not supported yet')
+  it('refuses a recipient that is not a Core address of the wallet network, before any window opens', async () => {
+    await expect(requestPayment({ address: 'notACoreAddress' })).rejects.toThrow('notACoreAddress is not a testnet Core address')
   })
 
   it('refuses a malformed request', async () => {
@@ -254,7 +241,7 @@ describe('a website asks to be paid', () => {
 
     expect(view).toMatchObject({ status: PaymentRequestStatus.rejected, error: 'Payment was rejected: the confirmation window was closed' })
     await expect(confirm(id)).rejects.toThrow('can no longer be priced')
-    await expect(privateAPIClient.approvePaymentRequest(id, 'core', '226', PASSWORD)).rejects.toThrow('the confirmation window was closed')
+    await expect(privateAPIClient.approvePaymentRequest(id, '226', PASSWORD)).rejects.toThrow('the confirmation window was closed')
     expect(coreSDK.broadcastTransaction).not.toHaveBeenCalled()
   })
 
@@ -296,7 +283,7 @@ describe('a website asks to be paid', () => {
       await storage.set('currentWalletId', walletId)
 
       // Switching back does not revive it.
-      await expect(privateAPIClient.approvePaymentRequest(id, 'core', '226', PASSWORD)).rejects.toThrow('wallet or network changed')
+      await expect(privateAPIClient.approvePaymentRequest(id, '226', PASSWORD)).rejects.toThrow('wallet or network changed')
       expect(coreSDK.broadcastTransaction).not.toHaveBeenCalled()
     })
 

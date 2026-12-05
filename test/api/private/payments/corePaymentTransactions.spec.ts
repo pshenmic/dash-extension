@@ -8,7 +8,7 @@ import { CoreUtxosService } from '../../../../src/content-script/services/CoreUt
 import { CoreSpendService } from '../../../../src/content-script/services/CoreSpendService'
 import { PaymentNotSentError } from '../../../../src/content-script/errors/PaymentNotSentError'
 import { CoreAddressChain } from '../../../../src/types/enums/CoreAddressChain'
-import { PaymentRequest } from '../../../../src/types/PaymentRequest'
+import { PaymentRequest, SignedPaymentTransaction } from '../../../../src/types/PaymentRequest'
 import { PaymentRequestStatus } from '../../../../src/types/enums/PaymentRequestStatus'
 import { deriveCoreAddressesFromXpub, deriveCoreAddressKeyAtIndex } from '../../../../src/utils/coreAddresses'
 import { coreAddressToScript, deriveWalletHdKey, hexToBytes } from '../../../../src/utils'
@@ -69,14 +69,12 @@ describe('Core payment transactions through payment handlers', () => {
     network: 'testnet',
     walletId: 'abcdef',
     address: RECIPIENT,
-    addressType: 'core',
     amountDuffs: '10000',
     fromAddress: null,
     status: PaymentRequestStatus.pending,
     createdAt: Date.now(),
-    source: 'core',
     feeDuffs: null,
-    transactions: [],
+    transaction: null,
     result: null,
     error: null,
     ...overrides
@@ -84,11 +82,11 @@ describe('Core payment transactions through payment handlers', () => {
 
   const price = async (overrides: Partial<PaymentRequest> = {}): Promise<any> => {
     await repository.save(request(overrides))
-    return await estimate.handle({ payload: { id: request().id, source: 'core' } } as any)
+    return await estimate.handle({ payload: { id: request().id } } as any)
   }
 
   const confirm = async (password: string | undefined = 'password'): Promise<any> =>
-    await approve.handle({ payload: { id: request().id, source: 'core', confirmedFeeDuffs: FEE.toString(), password } } as any)
+    await approve.handle({ payload: { id: request().id, confirmedFeeDuffs: FEE.toString(), password } } as any)
 
   // Stop after persistence so tests can inspect the signed transaction without
   // putting it on the network. The next confirmation uses the recorded bytes.
@@ -147,7 +145,7 @@ describe('Core payment transactions through payment handlers', () => {
   })
 
   it('prices the exact amount and fee without signing or broadcasting', async () => {
-    expect(await price()).toEqual({ source: 'core', amountDuffs: '10000', feeDuffs: FEE.toString(), totalDuffs: '10226' })
+    expect(await price()).toEqual({ amountDuffs: '10000', feeDuffs: FEE.toString(), totalDuffs: '10226' })
     expect(deriveWalletHdKeyMock).not.toHaveBeenCalled()
     expect(coreSDK.broadcastTransaction).not.toHaveBeenCalled()
   })
@@ -155,16 +153,18 @@ describe('Core payment transactions through payment handlers', () => {
   it('persists a signed transaction paying exactly the amount before any broadcast', async () => {
     const save = repository.save.bind(repository)
     jest.spyOn(repository, 'save').mockImplementation(async (stored) => {
-      if (stored.transactions.length > 0) expect(coreSDK.broadcastTransaction).not.toHaveBeenCalled()
+      if (stored.transaction != null) {
+        expect(coreSDK.broadcastTransaction).not.toHaveBeenCalled()
+      }
       await save(stored)
     })
     const stored = await recordSignedPayment()
-    const [recorded] = stored.transactions as any[]
+    const recorded = stored.transaction as SignedPaymentTransaction
     const transaction = Transaction.fromBytes(hexToBytes(recorded.hex))
 
     expect(coreSDK.broadcastTransaction).not.toHaveBeenCalled()
     expect(stored.feeDuffs).toBe(FEE.toString())
-    expect(recorded).toMatchObject({ type: 'core', txid: transaction.hash() })
+    expect(recorded.txid).toBe(transaction.hash())
     expect(transaction.outputs[0].satoshis).toBe(10_000n)
     expect(transaction.outputs[0].script.bytes()).toEqual(coreAddressToScript(RECIPIENT, 'testnet').bytes())
     expect(transaction.outputs[1].satoshis).toBe(100_000n - 10_000n - FEE)
@@ -177,7 +177,7 @@ describe('Core payment transactions through payment handlers', () => {
 
   it('funds from that address and sends change to the internal chain', async () => {
     const stored = await recordSignedPayment({ fromAddress: RECEIVING[0] })
-    const transaction = Transaction.fromBytes(hexToBytes(stored.transactions[0].hex as string))
+    const transaction = Transaction.fromBytes(hexToBytes((stored.transaction as SignedPaymentTransaction).hex))
     expect(coreExplorer.getAddressesUtxos).toHaveBeenCalledWith([RECEIVING[0]], 'testnet')
     expect(transaction.inputs).toHaveLength(1)
     expect(transaction.inputs[0].txId).toBe('a'.repeat(64))
@@ -205,11 +205,10 @@ describe('Core payment transactions through payment handlers', () => {
 
   it('retries the same bytes after a send failure, without signing again', async () => {
     const stored = await recordSignedPayment()
-    const recorded = stored.transactions[0]
-    if (recorded.type !== 'core') throw new Error('Expected Core transaction')
+    const recorded = stored.transaction as SignedPaymentTransaction
     coreSDK.broadcastTransaction.mockRejectedValueOnce(new Error('No node answered'))
     await expect(confirm(undefined)).rejects.toThrow('No node answered')
-    expect((await confirm(undefined)).request.result).toMatchObject({ delivery: 'sent', transactions: [{ type: 'core', txid: recorded.txid }] })
+    expect((await confirm(undefined)).request.result).toMatchObject({ txid: recorded.txid })
     const [first, second] = coreSDK.broadcastTransaction.mock.calls.map(([bytes]: [Uint8Array]) => Buffer.from(bytes).toString('hex'))
     expect(first).toBe(recorded.hex)
     expect(second).toBe(first)

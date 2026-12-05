@@ -1,13 +1,7 @@
 import { base58 } from '@scure/base'
 import hash from 'hash.js'
 import { NetworkType } from '../types/NetworkType'
-import { PaymentAddressType } from '../types/PaymentRequest'
 import { CORE_ADDRESS_VERSIONS } from '../constants'
-
-export interface PaymentAddress {
-  type: PaymentAddressType
-  address: string
-}
 
 const OTHER_NETWORK: Record<NetworkType, NetworkType> = {
   testnet: 'mainnet',
@@ -52,24 +46,19 @@ export const isCoreAddressOf = (address: string, network: NetworkType): boolean 
 }
 
 /**
- * Parses a payment recipient. Only a Core recipient can be paid, so a Core
- * address of `network` is the only thing this accepts, and anything else is
- * refused by name - including a valid Core address of the other network, which
- * would otherwise be paid on a chain it does not belong to.
- *
- * A Platform or Orchard address is refused by the same error as any other
- * string, rather than as a recipient of a kind that is not supported yet:
- * telling those two apart from a mistyped address needs their bech32m parsers,
- * and those are WebAssembly this scope cannot load.
+ * Why `address` cannot be paid on `network`, or null when it can: it has to be
+ * a Core address of that network. A valid Core address of the other network is
+ * refused by name, since it would otherwise be paid on a chain it does not
+ * belong to.
  */
-export const parsePaymentAddress = (address: string, network: NetworkType): PaymentAddress => {
+export const validatePaymentAddress = (address: string, network: NetworkType): string | null => {
   if (isCoreAddressOf(address, network)) {
-    return { type: 'core', address }
+    return null
   }
 
   if (isCoreAddressOf(address, OTHER_NETWORK[network])) {
-    throw new Error(`${address} is a ${OTHER_NETWORK[network]} Core address, but the wallet is on ${network}`)
+    return `${address} is a ${OTHER_NETWORK[network]} Core address, but the wallet is on ${network}`
   }
 
-  throw new Error(`${address} is not a ${network} Core address: payments to a Platform or Orchard address are not supported yet`)
+  return `${address} is not a ${network} Core address`
 }

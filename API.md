@@ -59,20 +59,19 @@ requestTransfer (params: { address: string, amountDuffs: string, fromAddress?: s
 
 interface TransferResult {
   id: string            // this payment, as the extension named it
-  address: string       // the recipient, as the extension parsed it
+  address: string       // the recipient
   amountDuffs: string   // what the recipient receives; fees come on top
-  delivery: 'sent' | 'queued'
-  transactions: Array<{ type: 'core', txid: string } | { type: 'platform', stateTransitionHash: string }>
+  txid: string          // the Core transaction that paid it
 }
 ```
 
 Asks the user to pay an address. Opens the extension's confirmation window, resolves once the payment is on the network, and rejects when the user declines, closes the window, or the payment cannot be made.
 
-`address` must be a Core address of the wallet's current network: that is the only recipient a payment can reach today. A Core address of the other network is refused as such, and anything else - a Platform or Orchard address included - is refused as not being a Core address of this network, without saying which of the two it is: the parsers that would tell a real Platform or Orchard address from a mistyped one are WebAssembly the page-side scope cannot load. `amountDuffs` is a positive integer string of duffs, what the recipient receives - the sender pays the fee on top, and the user sees it before confirming.
+`address` must be a Core address of the wallet's current network. A Core address of the other network is refused as such, and anything else as not being a Core address of this network. `amountDuffs` is a positive integer string of duffs, what the recipient receives - the sender pays the fee on top, and the user sees it before confirming.
 
 `fromAddress` is optional: name one of the wallet's own Core addresses and the payment is funded from its outputs alone, which is what a website spends with after `requestAddress('send')`. Leave it out and the wallet picks inputs across the account. Change goes to the wallet's own internal chain either way.
 
-The address is bound to the request when it is made, so the user confirms the source along with the recipient and the amount, and it is shown on the confirmation screen. If that one address does not cover the amount and the fee, the payment is refused by name, with what it holds and what was needed; a website that hits this can ask again without `fromAddress`.
+The address is bound to the request when it is made, so the user confirms it along with the recipient and the amount, and it is shown on the confirmation screen. If that one address does not cover the amount and the fee, the payment is refused by name, with what it holds and what was needed; a website that hits this can ask again without `fromAddress`.
 
 Every call is a payment of its own. The same address and amount asked for twice are two payments and two confirmations.
 
@@ -212,7 +211,7 @@ A failed request produces a `response` message with `payload: null` and the reas
 | `Invalid payload: <reason>` | The payload failed validation |
 | `Connection must be requested for the calling origin <origin>` | `url` doesn't match the page's origin |
 | `The current wallet cannot make payments: it has no seed phrase` | `requestTransfer` on a keystore wallet |
-| `<address> is not a <network> Core address: payments to a Platform or Orchard address are not supported yet` | Only a Core recipient can be paid |
+| `<address> is not a <network> Core address` | Only a Core address of the wallet's network can be paid |
 | `<address> is a <network> Core address, but the wallet is on <network>` | A Core address of the other network |
 | `Payment request <id> not found` | Unknown payment, or one another origin made |
 | `No wallet loaded in the extension` | The user has no wallet |

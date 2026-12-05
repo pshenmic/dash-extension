@@ -13,8 +13,8 @@ describe('ESTIMATE_PAYMENT_REQUEST', () => {
   let coreSpend: any
   let handler: EstimatePaymentRequestHandler
 
-  const estimate = async (source: string = 'core'): Promise<any> =>
-    await handler.handle({ payload: { id: 'r1', source } } as any)
+  const estimate = async (): Promise<any> =>
+    await handler.handle({ payload: { id: 'r1' } } as any)
 
   beforeEach(() => {
     wallet = { walletId: 'wallet1', network: 'testnet', type: 'seedphrase' }
@@ -22,7 +22,6 @@ describe('ESTIMATE_PAYMENT_REQUEST', () => {
       id: 'r1',
       walletId: 'wallet1',
       network: 'testnet',
-      addressType: 'core',
       address: 'recipient',
       amountDuffs: '10000',
       fromAddress: null,
@@ -45,7 +44,7 @@ describe('ESTIMATE_PAYMENT_REQUEST', () => {
   })
 
   it('plans account zero in the request scope, without a password, signing or broadcasting', async () => {
-    expect(await estimate()).toEqual({ source: 'core', amountDuffs: '10000', feeDuffs: '226', totalDuffs: '10226' })
+    expect(await estimate()).toEqual({ amountDuffs: '10000', feeDuffs: '226', totalDuffs: '10226' })
     expect(walletRepository.forScope).toHaveBeenCalledWith({ network: 'testnet', walletId: 'wallet1' })
     expect(scoped.getCoreAccountXpub).toHaveBeenCalledWith(0)
     expect(coreSpend.plan).toHaveBeenCalledWith({
@@ -72,11 +71,6 @@ describe('ESTIMATE_PAYMENT_REQUEST', () => {
     coreSpend.plan.mockRejectedValueOnce(new Error('Insufficient funds on sourceAddress'))
     await expect(estimate()).rejects.toThrow('Insufficient funds on sourceAddress')
     expect(coreSpend.plan.mock.calls[0][0].fromAddress).toBe('sourceAddress')
-  })
-
-  it.each(['platform', 'orchard'])('refuses unsupported source %s', async source => {
-    await expect(estimate(source)).rejects.toThrow('is not supported yet')
-    expect(coreSpend.plan).not.toHaveBeenCalled()
   })
 
   it.each([{ walletId: 'other' }, { network: 'mainnet' }])('refuses a changed context %p', async changed => {
@@ -110,14 +104,12 @@ describe('ESTIMATE_PAYMENT_REQUEST', () => {
   })
 
   it('validates the existing payload contract', () => {
-    expect(handler.validatePayload({ id: 'r1', source: 'core' })).toBeNull()
-    expect(handler.validatePayload({ id: '', source: 'core' })).toMatch('id must be')
-    expect(handler.validatePayload({ id: 'r1', source: 'invalid' } as any)).toMatch('source must be')
+    expect(handler.validatePayload({ id: 'r1' })).toBeNull()
+    expect(handler.validatePayload({ id: '' })).toMatch('id must be')
   })
 
-  it.each(['core', 'platform', 'orchard'])('GET_PAYMENT_REQUEST lists sources for %s without a registry', async addressType => {
-    request.addressType = addressType
+  it('GET_PAYMENT_REQUEST answers the request and whether its wallet is still current', async () => {
     const response = await new GetPaymentRequestHandler(repository, walletRepository).handle({ payload: { id: 'r1' } } as any)
-    expect(response).toEqual({ request, sources: addressType === 'core' ? ['core'] : [], contextChanged: false })
+    expect(response).toEqual({ request, contextChanged: false })
   })
 })

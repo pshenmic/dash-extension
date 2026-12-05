@@ -50,7 +50,6 @@ import { EstimatePaymentRequestResponse } from './messages/response/EstimatePaym
 import { ApprovePaymentRequestPayload } from './messages/payloads/ApprovePaymentRequestPayload'
 import { RejectPaymentRequestPayload } from './messages/payloads/RejectPaymentRequestPayload'
 import { PaymentRequestResponse } from './messages/response/PaymentRequestResponse'
-import { PaymentSourceType } from './PaymentRequest'
 import { WithdrawShieldedToCoreResponse } from './messages/response/WithdrawShieldedToCoreResponse'
 import { GetPlatformAddressesResponse } from './messages/response/GetPlatformAddressesResponse'
 import { GetPlatformAddressesInfosPayload } from './messages/payloads/GetPlatformAddressesInfosPayload'
@@ -770,17 +769,16 @@ export class PrivateAPIClient {
     return await this._rpcCall(MessagingMethods.GET_PAYMENT_REQUEST, payload)
   }
 
-  async estimatePaymentRequest (id: string, source: PaymentSourceType): Promise<EstimatePaymentRequestResponse> {
-    const payload: EstimatePaymentRequestPayload = { id, source }
+  async estimatePaymentRequest (id: string): Promise<EstimatePaymentRequestResponse> {
+    const payload: EstimatePaymentRequestPayload = { id }
 
     return await this._rpcCall(MessagingMethods.ESTIMATE_PAYMENT_REQUEST, payload)
   }
 
-  // Pays the request from `source`. The password is needed to sign, not to
-  // finish a payment an earlier attempt already signed. Sized for the slowest
-  // route, which waits on L1.
-  async approvePaymentRequest (id: string, source: PaymentSourceType, confirmedFeeDuffs: string, password?: string): Promise<PaymentRequestResponse> {
-    const payload: ApprovePaymentRequestPayload = { id, source, confirmedFeeDuffs, password }
+  // Pays the request. The password is needed to sign, not to finish a payment
+  // an earlier attempt already signed.
+  async approvePaymentRequest (id: string, confirmedFeeDuffs: string, password?: string): Promise<PaymentRequestResponse> {
+    const payload: ApprovePaymentRequestPayload = { id, confirmedFeeDuffs, password }
 
     return await this._rpcCall(MessagingMethods.APPROVE_PAYMENT_REQUEST, payload, BLOCKCHAIN_MESSAGING_TIMEOUT)
   }

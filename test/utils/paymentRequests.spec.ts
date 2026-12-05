@@ -14,14 +14,12 @@ const request = (overrides: Partial<PaymentRequest> = {}): PaymentRequest => ({
   network: 'testnet',
   walletId: 'abcdef',
   address: 'yVUKAMNURsDaGB4GFZgJUmYBoBJTW32stY',
-  addressType: 'core',
   amountDuffs: '10000000',
   fromAddress: null,
   status: PaymentRequestStatus.pending,
   createdAt: 1_000,
-  source: null,
   feeDuffs: null,
-  transactions: [],
+  transaction: null,
   result: null,
   error: null,
   ...overrides
@@ -29,8 +27,8 @@ const request = (overrides: Partial<PaymentRequest> = {}): PaymentRequest => ({
 
 describe('validatePaymentAmount', () => {
   it('takes a positive integer string of duffs', () => {
-    expect(validatePaymentAmount('1')).toBeNull()
-    expect(validatePaymentAmount('10000000', 'core')).toBeNull()
+    expect(validatePaymentAmount('547')).toBeNull()
+    expect(validatePaymentAmount('10000000')).toBeNull()
   })
 
   it.each([
@@ -49,9 +47,8 @@ describe('validatePaymentAmount', () => {
     expect(validatePaymentAmount('2100000000000001')).toMatch('must not exceed')
   })
 
-  it('refuses a Core payment no node would relay', () => {
-    expect(validatePaymentAmount('546', 'core')).toMatch('greater than 546 duffs')
-    expect(validatePaymentAmount('546', 'platform')).toBeNull()
+  it('refuses a payment no node would relay', () => {
+    expect(validatePaymentAmount('546')).toMatch('greater than 546 duffs')
   })
 })
 
@@ -78,13 +75,12 @@ describe('isPaymentRequestExpired', () => {
 })
 
 describe('toPaymentRequestView', () => {
-  it('tells the website nothing about the source, the fee or the signed bytes', () => {
-    const result = { id: 'r1', address: 'yVUKAMNURsDaGB4GFZgJUmYBoBJTW32stY', amountDuffs: '10000000', delivery: 'sent' as const, transactions: [{ type: 'core' as const, txid: 'b'.repeat(64) }] }
+  it('tells the website nothing about the fee or the signed bytes', () => {
+    const result = { id: 'r1', address: 'yVUKAMNURsDaGB4GFZgJUmYBoBJTW32stY', amountDuffs: '10000000', txid: 'b'.repeat(64) }
     const view = toPaymentRequestView(request({
       status: PaymentRequestStatus.completed,
-      source: 'core',
       feeDuffs: '226',
-      transactions: [{ type: 'core', txid: 'b'.repeat(64), hex: '0100' }],
+      transaction: { txid: 'b'.repeat(64), hex: '0100' },
       result
     }))
 
