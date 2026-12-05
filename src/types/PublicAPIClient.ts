@@ -4,6 +4,11 @@ import { MessagingMethods } from './enums/MessagingMethods'
 import { ConnectAppResponse } from './messages/response/ConnectAppResponse'
 import { RequestStateTransitionApprovalResponse } from './messages/response/RequestStateTransitionApprovalResponse'
 import { CoreBalance } from './CoreBalance'
+import { RequestTransferResponse } from './messages/response/RequestTransferResponse'
+import { RequestTransferPayload } from './messages/payloads/RequestTransferPayload'
+import { GetTransferStatusPayload } from './messages/payloads/GetTransferStatusPayload'
+import { CancelTransferRequestPayload } from './messages/payloads/CancelTransferRequestPayload'
+import { PaymentRequestView } from './PaymentRequest'
 import { generateRandomHex } from '../utils/random'
 
 export class PublicAPIClient {
@@ -23,6 +28,28 @@ export class PublicAPIClient {
 
   async getCoreBalance (): Promise<CoreBalance> {
     return await this._rpcCall(MessagingMethods.GET_CORE_BALANCE)
+  }
+
+  // A payment the website asked for: queue it, follow it, give up on it. The
+  // last two answer to the origin that made the request rather than to a live
+  // connection, so a website can see a payment through after the user switches
+  // wallet or disconnects it.
+  async requestTransfer (address: string, amountDuffs: string, fromAddress?: string): Promise<RequestTransferResponse> {
+    const payload: RequestTransferPayload = { address, amountDuffs, fromAddress }
+
+    return await this._rpcCall(MessagingMethods.REQUEST_TRANSFER, payload)
+  }
+
+  async getTransferStatus (id: string): Promise<PaymentRequestView> {
+    const payload: GetTransferStatusPayload = { id }
+
+    return await this._rpcCall(MessagingMethods.GET_TRANSFER_STATUS, payload)
+  }
+
+  async cancelTransferRequest (id: string, reason: CancelTransferRequestPayload['reason']): Promise<PaymentRequestView> {
+    const payload: CancelTransferRequestPayload = { id, reason }
+
+    return await this._rpcCall(MessagingMethods.CANCEL_TRANSFER_REQUEST, payload)
   }
 
   async _rpcCall<T>(method: string, payload?: object): Promise<T> {

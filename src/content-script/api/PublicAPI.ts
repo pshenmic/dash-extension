@@ -7,6 +7,10 @@ import { PublicAPIHandler } from './PublicAPIHandler'
 import { ConnectAppHandler } from './public/connectApp'
 import { RequestStateTransitionApprovalHandler } from './public/requestStateTransitionApproval'
 import { GetCoreBalanceHandler } from './public/getCoreBalance'
+import { RequestTransferHandler } from './public/requestTransfer'
+import { GetTransferStatusHandler } from './public/getTransferStatus'
+import { CancelTransferRequestHandler } from './public/cancelTransferRequest'
+import { PaymentRequestsRepository } from '../repository/PaymentRequestsRepository'
 import { IdentitiesRepository } from '../repository/IdentitiesRepository'
 import { WalletRepository } from '../repository/WalletRepository'
 import { StateTransitionsRepository } from '../repository/StateTransitionsRepository'
@@ -33,6 +37,7 @@ export class PublicAPI {
   identitiesRepository: IdentitiesRepository
   walletRepository: WalletRepository
   stateTransitionsRepository: StateTransitionsRepository
+  paymentRequestsRepository: PaymentRequestsRepository
 
   handlers: {
     [key: string]: PublicAPIHandler
@@ -48,11 +53,15 @@ export class PublicAPI {
     this.identitiesRepository = identitiesRepository
     this.walletRepository = new WalletRepository(storageAdapter, identitiesRepository)
     this.stateTransitionsRepository = new StateTransitionsRepository(storageAdapter)
+    this.paymentRequestsRepository = new PaymentRequestsRepository(storageAdapter)
 
     this.handlers = {
       [MessagingMethods.CONNECT_APP]: new ConnectAppHandler(appConnectRepository, identitiesRepository, this.walletRepository, storageAdapter),
       [MessagingMethods.REQUEST_STATE_TRANSITION_APPROVAL]: new RequestStateTransitionApprovalHandler(this.stateTransitionsRepository, inspectStateTransition),
-      [MessagingMethods.GET_CORE_BALANCE]: new GetCoreBalanceHandler(readCoreBalance, storageAdapter)
+      [MessagingMethods.GET_CORE_BALANCE]: new GetCoreBalanceHandler(readCoreBalance, storageAdapter),
+      [MessagingMethods.REQUEST_TRANSFER]: new RequestTransferHandler(this.paymentRequestsRepository, this.walletRepository),
+      [MessagingMethods.GET_TRANSFER_STATUS]: new GetTransferStatusHandler(this.paymentRequestsRepository, this.walletRepository),
+      [MessagingMethods.CANCEL_TRANSFER_REQUEST]: new CancelTransferRequestHandler(this.paymentRequestsRepository)
     }
   }
 

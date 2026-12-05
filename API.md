@@ -52,6 +52,33 @@ How much the wallet holds on Core. It is named after the layer because the walle
 
 Nothing else about the wallet comes back: the transaction count, the used addresses and the explorer's next free index stay inside the extension.
 
+## `dashPlatformExtension.requestTransfer()`
+
+```ts
+requestTransfer (params: { address: string, amountDuffs: string, fromAddress?: string }): Promise<TransferResult>
+
+interface TransferResult {
+  id: string            // this payment, as the extension named it
+  address: string       // the recipient
+  amountDuffs: string   // what the recipient receives; fees come on top
+  txid: string          // the Core transaction that paid it
+}
+```
+
+Asks the user to pay an address. Opens the extension's confirmation window, resolves once the payment is on the network, and rejects when the user declines, closes the window, or the payment cannot be made.
+
+`address` must be a Core address of the wallet's current network. A Core address of the other network is refused as such, and anything else as not being a Core address of this network. `amountDuffs` is a positive integer string of duffs, what the recipient receives - the sender pays the fee on top, and the user sees it before confirming.
+
+`fromAddress` is optional: name one of the wallet's own Core addresses and the payment is funded from its outputs alone, which is what a website spends with after `requestAddress('send')`. Leave it out and the wallet picks inputs across the account. Change goes to the wallet's own internal chain either way.
+
+The address is bound to the request when it is made, so the user confirms it along with the recipient and the amount, and it is shown on the confirmation screen. If that one address does not cover the amount and the fee, the payment is refused by name, with what it holds and what was needed; a website that hits this can ask again without `fromAddress`.
+
+Every call is a payment of its own. The same address and amount asked for twice are two payments and two confirmations.
+
+There is no second method for the result. This one waits: the page polls `GET_TRANSFER_STATUS` every 500 ms and posts `CANCEL_TRANSFER_REQUEST` when its window closes or the request expires. Those two messages are the transport of this method, not an API of their own - nothing on `window.dashPlatformExtension` calls them. They are answered for the origin that made the request, so a page that no longer holds the promise - a reload, or a confirmed payment past its 30 minute limit - can still ask by id what became of it, which is the way to find out instead of paying twice.
+
+**Rejects** with `Payment was rejected: the confirmation window was closed`, `Payment request expired before it was confirmed`, `Payment request was cancelled because the wallet or network changed`, or whatever stopped the payment itself. A rejection means nothing was paid, with one exception: if a confirmed payment is still running when the website stops waiting, the error says so rather than claiming it failed.
+
 ## `signer.signAndBroadcast()`
 
 ```ts
@@ -183,6 +210,10 @@ A failed request produces a `response` message with `payload: null` and the reas
 | `Could not find handler for method <method>` | Unknown method |
 | `Invalid payload: <reason>` | The payload failed validation |
 | `Connection must be requested for the calling origin <origin>` | `url` doesn't match the page's origin |
+| `The current wallet cannot make payments: it has no seed phrase` | `requestTransfer` on a keystore wallet |
+| `<address> is not a <network> Core address` | Only a Core address of the wallet's network can be paid |
+| `<address> is a <network> Core address, but the wallet is on <network>` | A Core address of the other network |
+| `Payment request <id> not found` | Unknown payment, or one another origin made |
 | `No wallet loaded in the extension` | The user has no wallet |
 | `State transition has no owner identity to check the connection against` | For example, an identity creation transition |
 | `State transition owner <id> is not granted to this application` | The owner isn't a granted identity |

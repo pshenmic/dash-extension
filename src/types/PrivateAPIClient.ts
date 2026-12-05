@@ -43,6 +43,13 @@ import { SendShieldedTransferResponse } from './messages/response/SendShieldedTr
 import { UnshieldToPlatformAddressPayload } from './messages/payloads/UnshieldToPlatformAddressPayload'
 import { UnshieldToPlatformAddressResponse } from './messages/response/UnshieldToPlatformAddressResponse'
 import { WithdrawShieldedToCorePayload } from './messages/payloads/WithdrawShieldedToCorePayload'
+import { GetPaymentRequestPayload } from './messages/payloads/GetPaymentRequestPayload'
+import { GetPaymentRequestResponse } from './messages/response/GetPaymentRequestResponse'
+import { EstimatePaymentRequestPayload } from './messages/payloads/EstimatePaymentRequestPayload'
+import { EstimatePaymentRequestResponse } from './messages/response/EstimatePaymentRequestResponse'
+import { ApprovePaymentRequestPayload } from './messages/payloads/ApprovePaymentRequestPayload'
+import { RejectPaymentRequestPayload } from './messages/payloads/RejectPaymentRequestPayload'
+import { PaymentRequestResponse } from './messages/response/PaymentRequestResponse'
 import { WithdrawShieldedToCoreResponse } from './messages/response/WithdrawShieldedToCoreResponse'
 import { GetPlatformAddressesResponse } from './messages/response/GetPlatformAddressesResponse'
 import { GetPlatformAddressesInfosPayload } from './messages/payloads/GetPlatformAddressesInfosPayload'
@@ -753,6 +760,33 @@ export class PrivateAPIClient {
     const payload: WithdrawShieldedToCorePayload = { toCoreAddress, amountCredits, password, account, memo }
 
     return await this._rpcCall(MessagingMethods.WITHDRAW_SHIELDED_TO_CORE, payload, SHIELDED_PROVE_TIMEOUT)
+  }
+
+  // A website's payment request, for the screen where the user confirms it.
+  async getPaymentRequest (id: string): Promise<GetPaymentRequestResponse> {
+    const payload: GetPaymentRequestPayload = { id }
+
+    return await this._rpcCall(MessagingMethods.GET_PAYMENT_REQUEST, payload)
+  }
+
+  async estimatePaymentRequest (id: string): Promise<EstimatePaymentRequestResponse> {
+    const payload: EstimatePaymentRequestPayload = { id }
+
+    return await this._rpcCall(MessagingMethods.ESTIMATE_PAYMENT_REQUEST, payload)
+  }
+
+  // Pays the request. The password is needed to sign, not to finish a payment
+  // an earlier attempt already signed.
+  async approvePaymentRequest (id: string, confirmedFeeDuffs: string, password?: string): Promise<PaymentRequestResponse> {
+    const payload: ApprovePaymentRequestPayload = { id, confirmedFeeDuffs, password }
+
+    return await this._rpcCall(MessagingMethods.APPROVE_PAYMENT_REQUEST, payload, BLOCKCHAIN_MESSAGING_TIMEOUT)
+  }
+
+  async rejectPaymentRequest (id: string): Promise<PaymentRequestResponse> {
+    const payload: RejectPaymentRequestPayload = { id }
+
+    return await this._rpcCall(MessagingMethods.REJECT_PAYMENT_REQUEST, payload)
   }
 
   async _rpcCall<T>(method: string, payload?: object, timeoutMs: number = MESSAGING_TIMEOUT): Promise<T> {

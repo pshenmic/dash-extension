@@ -1,10 +1,15 @@
 // This file injects on webpages by extension
 import { ExtensionSigner } from './ExtensionSigner'
 import { PublicAPIClient } from '../types/PublicAPIClient'
+import { requestTransfer, TransferParams } from './requestTransfer'
+import { TransferResult } from '../types/TransferResult'
 
 declare global {
   interface Window {
-    dashPlatformExtension: { signer: ExtensionSigner }
+    dashPlatformExtension: {
+      signer: ExtensionSigner
+      requestTransfer: (params: TransferParams) => Promise<TransferResult>
+    }
   }
 }
 
@@ -16,6 +21,9 @@ const publicAPIClient = new PublicAPIClient()
 // needs crossOriginIsolated, and a third-party page never has it.
 const extensionSigner = new ExtensionSigner(publicAPIClient)
 
-window.dashPlatformExtension = { signer: extensionSigner }
+window.dashPlatformExtension = {
+  signer: extensionSigner,
+  requestTransfer: async (params: TransferParams) => await requestTransfer(publicAPIClient, params)
+}
 
 console.log('Dash Platform Extension messaging bridge initialized')
