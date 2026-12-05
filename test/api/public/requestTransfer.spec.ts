@@ -109,7 +109,8 @@ describe('a website asks to be paid', () => {
     publicAPI = new PublicAPI(
       storage,
       async () => { throw new Error('No transition is decoded in this test') },
-      async () => { throw new Error('No balance is read in this test') }
+      async () => { throw new Error('No balance is read in this test') },
+      async () => { throw new Error('No transaction is signed in this test') }
     )
 
     await call(MessagingMethods.CONNECT_APP, { url: origin })

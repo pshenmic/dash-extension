@@ -4,6 +4,8 @@ import { StorageAdapter } from '../storage/storageAdapter'
 import { AppConnectRepository } from '../repository/AppConnectRepository'
 import { MessagingMethods } from '../../types/enums/MessagingMethods'
 import { PublicAPIHandler } from './PublicAPIHandler'
+import type { RepositoryScope } from '../../types/RepositoryScope'
+import type { NetworkType } from '../../types/NetworkType'
 import { ConnectAppHandler } from './public/connectApp'
 import { RequestStateTransitionApprovalHandler } from './public/requestStateTransitionApproval'
 import { GetCoreBalanceHandler } from './public/getCoreBalance'
@@ -11,6 +13,8 @@ import { RequestTransferHandler } from './public/requestTransfer'
 import { GetTransferStatusHandler } from './public/getTransferStatus'
 import { CancelTransferRequestHandler } from './public/cancelTransferRequest'
 import { PaymentRequestsRepository } from '../repository/PaymentRequestsRepository'
+import { RequestCoreTransactionSignatureHandler, type CoreTransactionSignatureQueue } from './public/requestCoreTransactionSignature'
+import { CoreTransactionSignaturesRepository } from '../repository/CoreTransactionSignaturesRepository'
 import { IdentitiesRepository } from '../repository/IdentitiesRepository'
 import { WalletRepository } from '../repository/WalletRepository'
 import { StateTransitionsRepository } from '../repository/StateTransitionsRepository'
@@ -38,12 +42,13 @@ export class PublicAPI {
   walletRepository: WalletRepository
   stateTransitionsRepository: StateTransitionsRepository
   paymentRequestsRepository: PaymentRequestsRepository
+  coreTransactionSignaturesRepository: CoreTransactionSignaturesRepository
 
   handlers: {
     [key: string]: PublicAPIHandler
   }
 
-  constructor (storageAdapter: StorageAdapter, inspectStateTransition: StateTransitionInspector, readCoreBalance: CoreBalanceReader) {
+  constructor (storageAdapter: StorageAdapter, inspectStateTransition: StateTransitionInspector, readCoreBalance: CoreBalanceReader, queueCoreTransactionSignature: CoreTransactionSignatureQueue) {
     this.storageAdapter = storageAdapter
 
     const appConnectRepository = new AppConnectRepository(storageAdapter)
@@ -54,6 +59,7 @@ export class PublicAPI {
     this.walletRepository = new WalletRepository(storageAdapter, identitiesRepository)
     this.stateTransitionsRepository = new StateTransitionsRepository(storageAdapter)
     this.paymentRequestsRepository = new PaymentRequestsRepository(storageAdapter)
+    this.coreTransactionSignaturesRepository = new CoreTransactionSignaturesRepository(storageAdapter)
 
     this.handlers = {
       [MessagingMethods.CONNECT_APP]: new ConnectAppHandler(appConnectRepository, identitiesRepository, this.walletRepository, storageAdapter),
@@ -61,7 +67,8 @@ export class PublicAPI {
       [MessagingMethods.GET_CORE_BALANCE]: new GetCoreBalanceHandler(readCoreBalance, storageAdapter),
       [MessagingMethods.REQUEST_TRANSFER]: new RequestTransferHandler(this.paymentRequestsRepository, this.walletRepository),
       [MessagingMethods.GET_TRANSFER_STATUS]: new GetTransferStatusHandler(this.paymentRequestsRepository, this.walletRepository),
-      [MessagingMethods.CANCEL_TRANSFER_REQUEST]: new CancelTransferRequestHandler(this.paymentRequestsRepository)
+      [MessagingMethods.CANCEL_TRANSFER_REQUEST]: new CancelTransferRequestHandler(this.paymentRequestsRepository),
+      [MessagingMethods.REQUEST_CORE_TRANSACTION_SIGNATURE]: new RequestCoreTransactionSignatureHandler(queueCoreTransactionSignature)
     }
   }
 
@@ -81,7 +88,11 @@ export class PublicAPI {
       throw new Error(`Could not find handler for method ${method}`)
     }
 
-    const appConnect = await authorizeOrigin(method, this.appConnectRepository, origin)
+    const scope = method === MessagingMethods.REQUEST_CORE_TRANSACTION_SIGNATURE
+      ? await this.getCurrentScope()
+      : undefined
+    const connections = scope == null ? this.appConnectRepository : this.appConnectRepository.forScope(scope)
+    const appConnect = await authorizeOrigin(method, connections, origin)
 
     const validation = handler.validatePayload(payload)
 
@@ -89,7 +100,20 @@ export class PublicAPI {
       throw new Error(`Invalid payload: ${validation}`)
     }
 
-    return await handler.handle(data, { origin, appConnect })
+    return await handler.handle(data, { origin, appConnect, scope })
+  }
+
+  // The wallet a website's request belongs to, read once and passed on so that
+  // the connection and the stored request are looked up under the same one.
+  private async getCurrentScope (): Promise<RepositoryScope> {
+    const network = await this.storageAdapter.get('network') as NetworkType
+    const walletId = await this.storageAdapter.get('currentWalletId') as string | null
+
+    if (walletId == null) {
+      throw new Error('Wallet is not chosen')
+    }
+
+    return { network, walletId }
   }
 
   /**

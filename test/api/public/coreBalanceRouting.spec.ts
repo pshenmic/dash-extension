@@ -1,3 +1,8 @@
+import { installWebLocks } from '../../helpers/webLocks'
+import { QueueCoreTransactionSignatureHandler } from '../../../src/content-script/api/private/coreTransactionSignatures/queueCoreTransactionSignature'
+import { CoreTransactionSignaturesRepository } from '../../../src/content-script/repository/CoreTransactionSignaturesRepository'
+import { AppConnectRepository } from '../../../src/content-script/repository/AppConnectRepository'
+import { ExtensionStorageAdapter } from '../../../src/content-script/storage/extensionStorageAdapter'
 import hash from 'hash.js'
 import { initApp } from '../../../src/content-script/initApp'
 import { attachMessaging } from '../../../src/backend/attachMessaging'
@@ -10,7 +15,7 @@ import { MessagingMethods } from '../../../src/types/enums/MessagingMethods'
 import { AppConnectStatus } from '../../../src/types/enums/AppConnectStatus'
 import type { EventData } from '../../../src/types/EventData'
 
-jest.mock('../../../src/utils/browser', () => ({ injectScript: jest.fn() }))
+jest.mock('../../../src/utils/browser', () => ({ ...jest.requireActual('../../../src/utils/browser'), injectScript: jest.fn() }))
 jest.mock('../../../src/backend/inspectStateTransition', () => ({
   InspectStateTransitionHandler: jest.fn()
 }))
@@ -41,8 +46,10 @@ describe('Core balance across page and backend transports', () => {
   let explorer: { getXpubSummary: jest.Mock }
   let wallet: { getCurrent: jest.Mock, getCoreAccountXpub: jest.Mock }
   let dispatch: jest.SpyInstance
+  let uninstallLocks: () => void
 
   beforeEach(async () => {
+    uninstallLocks = installWebLocks()
     jest.useFakeTimers()
     values = {
       network: 'testnet',
@@ -65,7 +72,12 @@ describe('Core balance across page and backend transports', () => {
       }
     } as any
     global.document = {} as any
-    chrome.storage = { local: { get: async (keys: string[]) => ({ [keys[0]]: values[keys[0]] }) } } as any
+    chrome.storage = {
+      local: {
+        get: async (keys?: string[]) => keys == null ? structuredClone(values) : { [keys[0]]: structuredClone(values[keys[0]] ?? null) },
+        set: async (entries: object) => { Object.assign(values, structuredClone(entries)) }
+      }
+    } as any
     chrome.offscreen = { hasDocument: async () => true } as any
     chrome.runtime = {
       onMessage: {
@@ -91,7 +103,9 @@ describe('Core balance across page and backend transports', () => {
       getCoreAccountXpub: jest.fn(async () => 'currentAccountXpub')
     }
     explorer = { getXpubSummary: jest.fn(async () => summary) }
+    const storage = new ExtensionStorageAdapter()
     const privateAPI = new MessageDispatcher({
+      [MessagingMethods.REQUEST_CORE_TRANSACTION_SIGNATURE]: new QueueCoreTransactionSignatureHandler(new CoreTransactionSignaturesRepository(storage), new AppConnectRepository(storage)),
       [MessagingMethods.GET_CORE_BALANCE]: new GetCoreBalanceHandler(wallet as any, explorer as any, {} as any)
     })
     dispatch = jest.spyOn(privateAPI, 'handleMessage')
@@ -103,6 +117,7 @@ describe('Core balance across page and backend transports', () => {
   })
 
   afterEach(() => {
+    uninstallLocks()
     jest.clearAllTimers()
     jest.useRealTimers()
     global.window = originalWindow
@@ -174,5 +189,49 @@ describe('Core balance across page and backend transports', () => {
       .rejects.toBe('Could not find handler for method GET_ALL_WALLETS')
     expect(runtimeMessages).toEqual([])
     expect(dispatch).not.toHaveBeenCalled()
+  })
+  it('queues through the real worker/offscreen route, keeps polling identity and ignores page-supplied scope or IDs', async () => {
+    const client = new PublicAPIClient()
+    const first: any = await client._rpcCall(MessagingMethods.REQUEST_CORE_TRANSACTION_SIGNATURE, {
+      hex: '0100',
+      id: 'attacker-id',
+      requestKey: 'attacker-key',
+      origin: 'https://evil.example',
+      scope: { network: 'mainnet', walletId: 'other' },
+      method: MessagingMethods.APPROVE_CORE_TRANSACTION_SIGNATURE
+    })
+    const second = await client.requestCoreTransactionSignature('0100')
+    expect(first.request.id).toBe(second.request.id)
+    expect(first.request.id).not.toBe('attacker-id')
+    expect(first.redirectUrl).toContain(first.request.id)
+    expect(Object.keys(values.coreTransactionSignatures_testnet_wallet1)).toEqual([first.request.id])
+    expect(values.coreTransactionSignatures_mainnet_other).toBeUndefined()
+    const request = runtimeMessages.find(message => message.target === 'codec') as EventData
+    expect(request.payload).toEqual({ hex: '0100', origin, scope: { network: 'testnet', walletId: 'wallet1' } })
+    expect(Object.keys(first.request).sort()).toEqual(['error', 'hex', 'id', 'origin', 'signedHex', 'status', 'txid'])
+    expect(dispatch).toHaveBeenCalledTimes(2)
+    expect(runtimeMessages).toHaveLength(6)
+  })
+
+  it('refuses unapproved queue creation without a runtime request', async () => {
+    values.appConnects_testnet_wallet1[connectionId].status = AppConnectStatus.pending
+    await expect(new PublicAPIClient().requestCoreTransactionSignature('0100')).rejects.toBe(`Application on url ${origin} is not authorized`)
+    expect(runtimeMessages).toEqual([])
+  })
+
+  it('cannot use the page request path to invoke private signing or rejection', async () => {
+    for (const method of [MessagingMethods.APPROVE_CORE_TRANSACTION_SIGNATURE, MessagingMethods.REJECT_CORE_TRANSACTION_SIGNATURE]) {
+      await expect(new PublicAPIClient()._rpcCall(method, { id: 'id', password: 'test', target: 'codec' }))
+        .rejects.toBe(`Could not find handler for method ${method}`)
+    }
+    expect(runtimeMessages).toEqual([])
+  })
+  it('propagates backend persistence failure to the site without a phantom request', async () => {
+    const write = jest.spyOn(chrome.storage.local, 'set') as unknown as jest.SpyInstance<Promise<void>, [object]>
+    write.mockRejectedValueOnce(new Error('Storage unavailable'))
+    try {
+      await expect(new PublicAPIClient().requestCoreTransactionSignature('0100')).rejects.toBe('Storage unavailable')
+      expect(values.coreTransactionSignatures_testnet_wallet1).toBeUndefined()
+    } finally { write.mockRestore() }
   })
 })
