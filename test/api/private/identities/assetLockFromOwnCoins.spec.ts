@@ -148,7 +148,11 @@ describe('an asset lock funded from the wallet own coins', () => {
   })
 
   const register = async (): Promise<any> => await new RegisterIdentityHandler(
-    walletRepository, identitiesRepository, assetLockFundingAddressesRepository, pendingAssetLocksRepository, {} as any, sdk, coreSDK, coreExplorer
+    { ...walletRepository, forScope: () => walletRepository },
+    { ...identitiesRepository, forScope: () => identitiesRepository },
+    { ...assetLockFundingAddressesRepository, forScope: () => assetLockFundingAddressesRepository },
+    pendingAssetLocksRepository,
+    {} as any, sdk, coreSDK, coreExplorer
   ).handle({
     context: 'dash-extension',
     id: 'id',
