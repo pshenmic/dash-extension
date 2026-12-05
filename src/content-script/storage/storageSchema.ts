@@ -174,3 +174,23 @@ export interface AssetLockFundingAddressesSchema {
 export interface WalletSettingsStoreSchema {
   hideBalance: boolean
 }
+
+export interface AddressRequestsStoreSchema {
+  [id: string]: AddressRequestStoreSchema
+}
+
+// A website's address request, keyed by its unique instance id.
+export interface AddressRequestStoreSchema {
+  // Absent on unsafe legacy records; not part of the public result.
+  requestKey?: string
+  id: string
+  origin: string
+  // AddressRequestType: receive or send.
+  type: string
+  status: string
+  // What the user granted, absent until they approve.
+  addresses: string[] | null
+  error: string | null
+  createdAt: number
+  resolvedAt: number | null
+}
