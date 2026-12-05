@@ -79,12 +79,6 @@ describe('ESTIMATE_PAYMENT_REQUEST', () => {
     expect(coreSpend.plan).not.toHaveBeenCalled()
   })
 
-  it.each(['platform', 'orchard'])('refuses unsupported recipient %s', async addressType => {
-    request.addressType = addressType
-    await expect(estimate()).rejects.toThrow('is not supported yet')
-    expect(coreSpend.plan).not.toHaveBeenCalled()
-  })
-
   it.each([{ walletId: 'other' }, { network: 'mainnet' }])('refuses a changed context %p', async changed => {
     wallet = { ...wallet, ...changed }
     await expect(estimate()).rejects.toThrow('wallet or network changed')

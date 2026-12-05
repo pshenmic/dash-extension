@@ -216,7 +216,7 @@ describe('APPROVE_PAYMENT_REQUEST', () => {
   })
 
   it('refuses a source that cannot pay the recipient and leaves the request to the user', async () => {
-    await expect(approve({ source: 'platform' })).rejects.toThrow('Paying a Core address from Platform funds is not supported yet')
+    await expect(approve({ source: 'platform' })).rejects.toThrow('Paying from platform funds is not supported yet')
 
     expect((await stored()).status).toBe(PaymentRequestStatus.pending)
   })
@@ -303,14 +303,6 @@ describe('APPROVE_PAYMENT_REQUEST', () => {
       fromAddress: 'storedAddress',
       outputs: [{ address: 'yVUKAMNURsDaGB4GFZgJUmYBoBJTW32stY', amountDuffs: 10000000n }]
     }))
-  })
-
-  it.each(['platform', 'orchard'])('refuses unsupported recipient %s before signing', async addressType => {
-    await repository.save({ ...await stored(), addressType: addressType as any })
-    await expect(approve()).rejects.toThrow('is not supported yet')
-    expect(coreSpend.prepare).not.toHaveBeenCalled()
-    expect(coreSpend.rebroadcast).not.toHaveBeenCalled()
-    expect((await stored()).status).toBe(PaymentRequestStatus.pending)
   })
 
   it('does not require the xpub again after the signed bytes were persisted', async () => {

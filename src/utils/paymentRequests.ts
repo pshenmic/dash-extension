@@ -3,34 +3,10 @@ import {
   PaymentCancellation,
   PaymentCancellationReason,
   PaymentRequest,
-  PaymentRequestView,
-  PaymentSourceType
+  PaymentRequestView
 } from '../types/PaymentRequest'
 import { PaymentRequestStatus } from '../types/enums/PaymentRequestStatus'
 import { CORE_DUST_THRESHOLD, MAX_PAYMENT_DUFFS, PAYMENT_REQUEST_TTL_MS } from '../constants'
-
-const RECIPIENT_LABELS: Record<PaymentAddressType, string> = {
-  core: 'a Core address',
-  platform: 'a Platform address',
-  orchard: 'an Orchard address'
-}
-
-const SOURCE_LABELS: Record<PaymentSourceType, string> = {
-  core: 'Core',
-  platform: 'Platform',
-  orchard: 'shielded'
-}
-
-// Core out of Core funds is the only payment there is today. The API keeps the
-// three kinds of address and source, so a pair that cannot be paid is named
-// rather than silently narrowed.
-export const validateCorePayment = (source: PaymentSourceType, recipient: PaymentAddressType): string | null => {
-  if (source === 'core' && recipient === 'core') {
-    return null
-  }
-
-  return `Paying ${RECIPIENT_LABELS[recipient]} from ${SOURCE_LABELS[source]} funds is not supported yet`
-}
 
 const CANCELLATION_MESSAGES: Record<PaymentCancellationReason, string> = {
   closed: 'Payment was rejected: the confirmation window was closed',

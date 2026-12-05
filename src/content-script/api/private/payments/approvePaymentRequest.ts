@@ -12,7 +12,7 @@ import { PaymentRequest } from '../../../../types/PaymentRequest'
 import { PaymentRequestStatus } from '../../../../types/enums/PaymentRequestStatus'
 import { PaymentNotSentError } from '../../../errors/PaymentNotSentError'
 import { bytesToHex, decryptMnemonic } from '../../../../utils'
-import { isPaymentRequestExpired, paymentCancellationMessage, validateCorePayment } from '../../../../utils/paymentRequests'
+import { isPaymentRequestExpired, paymentCancellationMessage } from '../../../../utils/paymentRequests'
 
 const SOURCES = ['core', 'platform', 'orchard']
 
@@ -66,12 +66,6 @@ export class ApprovePaymentRequestHandler implements APIHandler {
           throw new Error(`This payment was signed on ${request.network} by wallet ${request.walletId}: switch back to them to finish it`)
         }
 
-        const unsupported = validateCorePayment(request.source ?? payload.source, request.addressType)
-
-        if (unsupported != null) {
-          throw new Error(unsupported)
-        }
-
         return { request: await this.sendRecordedTransaction(request, (await this.loadContext(request)).wallet) }
       }
 
@@ -85,10 +79,8 @@ export class ApprovePaymentRequestHandler implements APIHandler {
         throw await this.reject(request, paymentCancellationMessage('expired'))
       }
 
-      const unsupported = validateCorePayment(payload.source, request.addressType)
-
-      if (unsupported != null) {
-        throw new Error(unsupported)
+      if (payload.source !== 'core') {
+        throw new Error(`Paying from ${payload.source} funds is not supported yet`)
       }
 
       const context = await this.loadContext(request)

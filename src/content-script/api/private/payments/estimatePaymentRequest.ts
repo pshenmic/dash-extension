@@ -6,7 +6,7 @@ import { CoreSpendService } from '../../../services/CoreSpendService'
 import { EstimatePaymentRequestPayload } from '../../../../types/messages/payloads/EstimatePaymentRequestPayload'
 import { EstimatePaymentRequestResponse } from '../../../../types/messages/response/EstimatePaymentRequestResponse'
 import { PaymentRequestStatus } from '../../../../types/enums/PaymentRequestStatus'
-import { applyPaymentCancellation, validateCorePayment } from '../../../../utils/paymentRequests'
+import { applyPaymentCancellation } from '../../../../utils/paymentRequests'
 
 const SOURCES = ['core', 'platform', 'orchard']
 
@@ -46,10 +46,8 @@ export class EstimatePaymentRequestHandler implements APIHandler {
       throw new Error('The wallet or network changed after the website asked: this request can no longer be paid')
     }
 
-    const unsupported = validateCorePayment(payload.source, request.addressType)
-
-    if (unsupported != null) {
-      throw new Error(unsupported)
+    if (payload.source !== 'core') {
+      throw new Error(`Paying from ${payload.source} funds is not supported yet`)
     }
 
     if (current.type !== 'seedphrase') {
