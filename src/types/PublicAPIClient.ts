@@ -3,6 +3,7 @@ import { EventData } from './EventData'
 import { MessagingMethods } from './enums/MessagingMethods'
 import { ConnectAppResponse } from './messages/response/ConnectAppResponse'
 import { RequestStateTransitionApprovalResponse } from './messages/response/RequestStateTransitionApprovalResponse'
+import { CoreBalance } from './CoreBalance'
 import { generateRandomHex } from '../utils/random'
 
 export class PublicAPIClient {
@@ -18,6 +19,10 @@ export class PublicAPIClient {
       {
         base64
       })
+  }
+
+  async getCoreBalance (): Promise<CoreBalance> {
+    return await this._rpcCall(MessagingMethods.GET_CORE_BALANCE)
   }
 
   async _rpcCall<T>(method: string, payload?: object): Promise<T> {

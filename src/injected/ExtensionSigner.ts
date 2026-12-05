@@ -9,6 +9,7 @@ import {
 import { ConnectAppResponse } from '../types/messages/response/ConnectAppResponse'
 import { WalletInfo } from '../types/WalletInfo'
 import { SignedStateTransitionData } from '../types/SignedStateTransitionData'
+import { CoreBalance } from '../types/CoreBalance'
 
 export class ExtensionSigner {
   publicAPIClient: PublicAPIClient
@@ -54,6 +55,16 @@ export class ExtensionSigner {
     }
 
     return { currentIdentity: response.currentIdentity, identities: response.identities }
+  }
+
+  /**
+   * How much the wallet holds on Core, in duffs. Named after the layer because
+   * the wallet also holds credits on Platform and notes in its shielded pool,
+   * and those are read by their own methods. Needs an approved connection: an
+   * origin the user has not connected is refused like any other method.
+   */
+  async getCoreBalance (): Promise<CoreBalance> {
+    return await this.publicAPIClient.getCoreBalance()
   }
 
   async signAndBroadcast (stateTransition: string): Promise<SignedStateTransitionData> {

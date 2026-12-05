@@ -35,6 +35,23 @@ Asks to connect the current origin. Opens an approval popup if the origin has no
 
 **Rejects** with `App connection was rejected` if the user rejects or closes the popup, or with a timeout error after 3 minutes.
 
+## `signer.getCoreBalance()`
+
+```ts
+getCoreBalance (): Promise<CoreBalance>
+
+interface CoreBalance {
+  balance: string // duffs of the whole wallet account
+  network: string
+}
+```
+
+How much the wallet holds on Core. It is named after the layer because the wallet also holds credits on Platform and notes in its shielded pool; this method reads neither. Needs an approved connection: an origin the user has not connected is refused like every other method.
+
+`balance` is a string because `bigint` does not cross the messaging boundary; parse it with `BigInt(...)`. It covers the wallet's whole Core account, not one address, and the explorer indexes the mempool, so a payment made a moment ago is already in it.
+
+Nothing else about the wallet comes back: the transaction count, the used addresses and the explorer's next free index stay inside the extension.
+
 ## `signer.signAndBroadcast()`
 
 ```ts
@@ -136,6 +153,21 @@ The transition's owner must be an identity granted to the calling origin.
 Repeating a request with the same transition returns its current status, which is how the signer polls for a decision.
 
 A transition is accepted only when it deserializes, its owner is granted to the calling origin, it is not already signed, and it fits `MAX_STATE_TRANSITION_SIZE_BASE64` (512 KiB of base64). The extension keeps a bounded number of them per wallet and forgets pending entries after an hour and resolved ones after a day.
+
+### `GET_CORE_BALANCE`
+
+```ts
+// Request payload
+{}
+
+// Response payload
+{
+  balance: string // duffs of the whole Core account
+  network: string
+}
+```
+
+Needs an approved connection. The wallet uses this same method name on its own internal bus, where it is answered with the full account summary; a page is answered with the two fields above and nothing else. The two buses have their own handler tables, so a page cannot reach the wallet's answer.
 
 ### `content-script-ready` event
 

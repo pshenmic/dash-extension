@@ -31,6 +31,7 @@ describe('what a connected website may see', () => {
   let storage: StorageAdapter
   let walletId: string
   let connectId: string
+  let readCoreBalance: jest.Mock
 
   const call = async (method: MessagingMethods, payload: object, from: string = origin): Promise<any> => {
     // Shaped like the message a page posts, which is all handleMessage reads.
@@ -43,7 +44,7 @@ describe('what a connected website may see', () => {
     }
 
     // The production path: the content script serves every page method, asking
-    // the backend only to decode a transition when one is involved.
+    // the backend to inspect transitions or read the Core balance.
     return await publicAPI.handleMessage(data, from)
   }
 
@@ -80,7 +81,11 @@ describe('what a connected website may see', () => {
     // messages too, because the test bus is shared.
     const inspector = new InspectStateTransitionHandler()
 
-    publicAPI = new PublicAPI(storage, async (encoded) => inspector.inspect(encoded))
+    // The backend answers the balance in production; here it is a stub, so the
+    // test covers who may ask rather than how the sum is computed.
+    readCoreBalance = jest.fn(async () => ({ balance: '123456789' }))
+
+    publicAPI = new PublicAPI(storage, async (encoded) => inspector.inspect(encoded), readCoreBalance)
 
     await connect()
 
@@ -147,6 +152,29 @@ describe('what a connected website may see', () => {
     it('refuses a grant of an identity the wallet does not hold', async () => {
       await expect(privateAPIClient.approveAppConnect(connectId, ['Dxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx']))
         .rejects.toThrow('does not belong to this wallet')
+    })
+  })
+
+  describe('the Core balance', () => {
+    it('is refused before the user approves', async () => {
+      await expect(call(MessagingMethods.GET_CORE_BALANCE, {}))
+        .rejects.toThrow(`Application on url ${origin} is not authorized`)
+
+      expect(readCoreBalance).not.toHaveBeenCalled()
+    })
+
+    it('is served to a connected website, with the network', async () => {
+      await privateAPIClient.approveAppConnect(connectId)
+
+      expect(await call(MessagingMethods.GET_CORE_BALANCE, {}))
+        .toEqual({ balance: '123456789', network: 'testnet' })
+    })
+
+    it('carries nothing but the total', async () => {
+      await privateAPIClient.approveAppConnect(connectId)
+
+      expect(Object.keys(await call(MessagingMethods.GET_CORE_BALANCE, {})).sort())
+        .toEqual(['balance', 'network'])
     })
   })
 
