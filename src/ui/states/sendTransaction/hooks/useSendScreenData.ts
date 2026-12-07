@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useAsyncState, useSdk, usePlatformExplorerClient } from '../../../hooks'
-import type { AsyncState } from '../../../hooks'
+import { useAsyncState, useSdk, usePlatformExplorerClient, type AsyncState } from '../../../hooks'
 import type { NetworkType, TokenData } from '../../../../types'
 
 interface UseSendScreenDataResult {

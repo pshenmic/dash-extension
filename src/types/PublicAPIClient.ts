@@ -9,6 +9,7 @@ import { RequestTransferPayload } from './messages/payloads/RequestTransferPaylo
 import { GetTransferStatusPayload } from './messages/payloads/GetTransferStatusPayload'
 import { CancelTransferRequestPayload } from './messages/payloads/CancelTransferRequestPayload'
 import { PaymentRequestView } from './PaymentRequest'
+import type { SignCoreTransactionPayload } from './messages/payloads/SignCoreTransactionPayload'
 import { SignCoreTransactionResponse } from './messages/response/SignCoreTransactionResponse'
 import { SignMessageResponse } from './messages/response/SignMessageResponse'
 import { RequestAddressResponse } from './messages/response/RequestAddressResponse'
@@ -56,8 +57,9 @@ export class PublicAPIClient {
     return await this._rpcCall(MessagingMethods.CANCEL_TRANSFER_REQUEST, payload)
   }
 
-  async signCoreTransaction (hex: string): Promise<SignCoreTransactionResponse> {
-    return await this._rpcCall(MessagingMethods.SIGN_CORE_TRANSACTION, { hex })
+  async signCoreTransaction (hex: string, attemptId?: string, poll?: boolean): Promise<SignCoreTransactionResponse> {
+    const payload: SignCoreTransactionPayload = { hex, attemptId, poll }
+    return await this._rpcCall(MessagingMethods.SIGN_CORE_TRANSACTION, payload)
   }
 
   async signMessage (message: string, address: string): Promise<SignMessageResponse> {

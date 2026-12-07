@@ -12,7 +12,7 @@ import {
 } from 'dash-ui-kit/react'
 import { NetworkSelector } from '../../controls'
 import { lockSession } from '../../../utils/lockSession'
-import { useExtensionAPI } from '../../../hooks/useExtensionAPI'
+import { useExtensionAPI } from '../../../hooks'
 import type { SettingsScreenProps, ScreenConfig, MenuSection as MenuSectionType } from '../types'
 import { recoverAssetLockFundsScreenConfig } from './RecoverAssetLockFundsScreen'
 import type { WalletAccountInfo } from '../../../../types/messages/response/GetAllWalletsResponse'

@@ -8,7 +8,8 @@
     "serve": "rspack serve --mode=development",
     "lint": "ts-standard --fix",
     "watch": "rspack build --mode=development --watch",
-    "test": "jest"
+    "test": "jest",
+    "test:dapp": "node tools/test-dapp/server.mjs"
   },
   "type": "module",
   "ts-standard": {

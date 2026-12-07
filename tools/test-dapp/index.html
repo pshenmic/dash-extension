@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dash Extension Test dApp</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Dash Extension Test dApp</h1>
+    <p id="extension-status" role="status">Checking for the extension...</p>
+  </header>
+
+  <main>
+    <div class="scenarios">
+      <section aria-labelledby="connection-title">
+        <h2 id="connection-title">Connection and balance</h2>
+        <p>To reopen the connection dialog, remove this site from Connected Websites.</p>
+        <div class="actions">
+          <button id="connect" type="button">Connect wallet</button>
+          <button id="balance" type="button">Read balance</button>
+        </div>
+      </section>
+
+      <section aria-labelledby="addresses-title">
+        <h2 id="addresses-title">L1 address requests</h2>
+        <p>Connect your wallet, then request a receiving or sending address. The response appears in the log. You need a spendable DASH balance to select sending addresses.</p>
+        <p id="address-status" hidden>Update the extension to a build that supports address requests.</p>
+        <div class="actions">
+          <button data-address-type="receive" type="button" disabled>Request receiving address</button>
+          <button data-address-type="send" type="button" disabled>Request sending addresses</button>
+        </div>
+      </section>
+
+      <form id="message" aria-labelledby="message-title">
+        <h2 id="message-title">Message signing</h2>
+        <label>Signing address <input name="address" list="granted-addresses" required></label>
+        <label>Message <textarea name="message" rows="3" maxlength="4096" required></textarea></label>
+        <div class="actions">
+          <button type="submit">Request message signature</button>
+          <button id="new-message" class="secondary" type="button">New message</button>
+        </div>
+      </form>
+
+      <form id="transaction" aria-labelledby="transaction-title">
+        <h2 id="transaction-title">Core transaction signing</h2>
+        <p>This action only signs the transaction. Copy the signed HEX from the log.</p>
+        <label>Unsigned HEX <textarea id="hex" name="hex" rows="4" spellcheck="false" required></textarea></label>
+        <div class="actions">
+          <button type="submit">Request transaction signature</button>
+          <button type="button" id="invalid-transaction" class="secondary">Fill in HEX with no inputs</button>
+        </div>
+      </form>
+
+      <details>
+        <summary>Build an unsigned testnet transaction</summary>
+        <form id="builder">
+          <p>Request sending addresses, then click Find UTXO to fill in the transaction ID, output index, and amount for a UTXO from one of the selected addresses. You can also enter these values manually.</p>
+          <label>UTXO transaction ID <input name="txid" pattern="[0-9a-fA-F]{64}" spellcheck="false" required></label>
+          <div class="field-pair">
+            <label>Output index (vout) <input name="vout" inputmode="numeric" pattern="[0-9]+" value="0" required></label>
+            <label>UTXO amount (duffs) <input name="inputDuffs" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
+          </div>
+          <label>Recipient address (testnet P2PKH) <input name="recipient" list="granted-addresses" required></label>
+          <label>Change address (testnet P2PKH) <input name="change" list="granted-addresses"></label>
+          <div class="field-pair">
+            <label>Recipient amount (duffs) <input name="amountDuffs" inputmode="numeric" pattern="[1-9][0-9]*" value="10000" required></label>
+            <label>Fee (duffs) <input name="feeDuffs" inputmode="numeric" pattern="[1-9][0-9]*" value="1000" required></label>
+          </div>
+          <div class="actions">
+            <button class="secondary" id="find-utxo" type="button" disabled>Find UTXO</button>
+            <button class="secondary" type="submit">Build HEX</button>
+          </div>
+        </form>
+      </details>
+
+      <form id="payment" aria-labelledby="payment-title">
+        <h2 id="payment-title">Payment to an address</h2>
+        <p>Confirming the request broadcasts a real testnet payment. You can send it to your own receiving address.</p>
+        <label>Recipient address <input name="address" list="granted-addresses" required></label>
+        <label>Pay from
+          <select name="fromAddress" aria-describedby="payment-source-hint">
+            <option value="">Use wallet balance automatically</option>
+          </select>
+        </label>
+        <p id="payment-source-hint">Request sending addresses to choose one as the payment source.</p>
+        <label>Amount (duffs) <input name="amountDuffs" inputmode="numeric" pattern="[1-9][0-9]*" value="10000" required></label>
+        <button type="submit" id="pay" disabled>Request testnet payment</button>
+      </form>
+      <datalist id="granted-addresses"></datalist>
+    </div>
+
+    <aside>
+      <div class="log-heading">
+        <h2>API log</h2>
+        <button type="button" id="clear-log" class="secondary">Clear</button>
+      </div>
+      <div id="log" aria-live="polite" role="log"></div>
+      <template id="entry">
+        <article>
+          <h3></h3>
+          <pre></pre>
+          <button type="button" class="secondary" data-copy hidden>Copy signed HEX</button>
+        </article>
+      </template>
+    </aside>
+  </main>
+</body>
+</html>

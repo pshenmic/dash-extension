@@ -83,6 +83,8 @@ interface SignedCoreTransaction {
 
 Asks the user to sign a Core (L1) transaction your site built. Opens the extension's approval window, resolves with the signed bytes, and rejects when the user declines or closes it.
 
+After a rejection, call `signCoreTransaction()` again from a new user click with the same unsigned HEX to open a new approval window.
+
 **Nothing is broadcast.** Sending the transaction is yours to do, which is the difference from `requestTransfer({ address, amountDuffs, fromAddress })`, where the extension builds and sends the payment itself.
 
 Every input must be an unspent output of the connected wallet: there is no key for anything else, and a half-signed transaction would be no use to you. An input may carry the locking script of the output it spends, which is what the signature commits to, or nothing at all - the extension fills that in. An input carrying anything else is refused as already signed.

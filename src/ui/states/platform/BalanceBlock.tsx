@@ -1,7 +1,6 @@
 import React from 'react'
 import { Text } from 'dash-ui-kit/react'
-import { useStaticAsset } from '../../hooks'
-import type { UsePlatformAddressesResult } from '../../hooks'
+import { useStaticAsset, type UsePlatformAddressesResult } from '../../hooks'
 import { BalanceActions, DashAmount, FiatChip, Skeleton } from '../../components/common'
 import { creditsToDash, toCreditsBigInt } from '../../../utils'
 

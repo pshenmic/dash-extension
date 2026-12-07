@@ -1,4 +1,4 @@
-import { hexToBytes, popupWindow, validateHex, wait } from '../utils/browser'
+import { bytesToHex, hexToBytes, popupWindow, validateHex, wait } from '../utils/browser'
 import { MESSAGING_TIMEOUT } from '../constants'
 import { StateTransitionStatus } from '../types/enums/StateTransitionStatus'
 import { PublicAPIClient } from '../types'
@@ -82,11 +82,12 @@ export class ExtensionSigner {
    * Nothing is broadcast: the website sends what it gets back.
    */
   async signCoreTransaction (hex: string): Promise<SignedCoreTransaction> {
-    let response = await this.publicAPIClient.signCoreTransaction(hex)
+    const attemptId = bytesToHex(crypto.getRandomValues(new Uint8Array(16)))
+    let response = await this.publicAPIClient.signCoreTransaction(hex, attemptId)
 
     let popupRef: Window | null = null
     if (response.request.status === 'pending') {
-      popupRef = popupWindow(response.redirectUrl, 'signCoreTransaction', window, 430, 600)
+      popupRef = popupWindow(response.redirectUrl, `signCoreTransaction_${response.request.id}`, window, 430, 600)
     }
 
     const startTimestamp = new Date()
@@ -98,7 +99,7 @@ export class ExtensionSigner {
         throw new Error('Failed to receive the transaction signature due timeout')
       }
 
-      response = await this.publicAPIClient.signCoreTransaction(hex)
+      response = await this.publicAPIClient.signCoreTransaction(hex, attemptId, true)
 
       // Checked after the poll so an approval that landed in the same tick
       // resolves through the normal path first.
@@ -152,10 +153,10 @@ export class ExtensionSigner {
 
       response = await this.publicAPIClient.signMessage(message, address)
 
-      // Checked after the poll so an approval that landed in the same tick
-      // resolves through the normal path first.
+      // The poll started before the popup closed can still report pending after approval.
       if (response.request.status === 'pending' && popupRef?.closed === true) {
-        throw new Error('Message signing was rejected')
+        response = await this.publicAPIClient.signMessage(message, address)
+        if (response.request.status === 'pending') throw new Error('Message signing was rejected')
       }
     }
 

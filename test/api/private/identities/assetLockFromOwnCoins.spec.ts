@@ -77,14 +77,16 @@ describe('an asset lock funded from the wallet own coins', () => {
         currentIdentity: identifier
       })),
       getCoreAccountXpub: jest.fn(async () => 'tpub'),
-      switchIdentity: jest.fn(async () => {})
+      switchIdentity: jest.fn(async () => {}),
+      forScope: jest.fn(() => walletRepository)
     }
 
     identitiesRepository = {
       getByIdentifier: jest.fn(async () => ({ identifier, index: 0, label: null, proTxHash: null, type: IdentityType.regular })),
       create: jest.fn(async () => ({ identifier })),
       remove: jest.fn(async () => {}),
-      getAll: jest.fn(async () => [])
+      getAll: jest.fn(async () => []),
+      forScope: jest.fn(() => identitiesRepository)
     }
 
     pendingAssetLocksRepository = {
@@ -98,7 +100,8 @@ describe('an asset lock funded from the wallet own coins', () => {
       getByAddress: jest.fn(async () => null),
       create: jest.fn(async () => {}),
       markAsBroadcasted: jest.fn(async () => {}),
-      markAsUsed: jest.fn(async () => {})
+      markAsUsed: jest.fn(async () => {}),
+      forScope: jest.fn(() => assetLockFundingAddressesRepository)
     }
 
     coreExplorer = {
@@ -158,9 +161,9 @@ describe('an asset lock funded from the wallet own coins', () => {
   } as any)
 
   const topUp = async (): Promise<any> => await new TopUpIdentityHandler(
-    { ...walletRepository, forScope: () => walletRepository },
-    { ...identitiesRepository, forScope: () => identitiesRepository },
-    { ...assetLockFundingAddressesRepository, forScope: () => assetLockFundingAddressesRepository },
+    walletRepository,
+    identitiesRepository,
+    assetLockFundingAddressesRepository,
     pendingAssetLocksRepository,
     sdk, coreSDK, coreExplorer
   ).handle({

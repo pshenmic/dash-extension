@@ -419,7 +419,7 @@ function ApproveTransactionState (): React.JSX.Element {
       {isReady && (
         <div className='flex gap-2.5 mt-auto pt-2'>
           <Button colorScheme='lightBlue' size='xl' className='flex-1' onClick={reject}>
-            Reject
+            Cancel
           </Button>
           <Button
             colorScheme='brand'

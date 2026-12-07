@@ -36,6 +36,7 @@ export const PasswordField = React.forwardRef<HTMLInputElement, PasswordFieldPro
       <Input
         ref={ref}
         type='password'
+        aria-label={label ?? placeholder}
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}

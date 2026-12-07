@@ -1,17 +1,17 @@
 import React, { useState } from 'react'
 import { Button, Text, WebIcon } from 'dash-ui-kit/react'
-import { IdentityMultiSelectChip, IdentityChecklist } from '../identity'
+import { WebsitePermissionSelectors, type WebsitePermission } from './WebsitePermissionSelector'
 import { getFaviconUrl } from '../../../utils'
 import type { AppConnect } from '../../../types'
 
 interface ConnectedWebsiteItemProps {
   website: AppConnect
-  // Identities of the current wallet; the website can only be given these.
   walletIdentities: string[]
   isDisconnecting: boolean
   isSaving: boolean
+  disabled: boolean
   onDisconnect: (websiteId: string) => void
-  onIdentitiesChange: (websiteId: string, identities: string[]) => void
+  onPermissionChange: (websiteId: string, identities: string[]) => void
 }
 
 const hostOf = (url: string): string => {
@@ -22,29 +22,26 @@ const hostOf = (url: string): string => {
   }
 }
 
-/** Connected website card: favicon, host, disconnect button and the identities it can see. */
 export const ConnectedWebsiteItem: React.FC<ConnectedWebsiteItemProps> = ({
   website,
   walletIdentities,
   isDisconnecting,
   isSaving,
+  disabled,
   onDisconnect,
-  onIdentitiesChange
+  onPermissionChange
 }) => {
-  const [open, setOpen] = useState(false)
   const [faviconFailed, setFaviconFailed] = useState(false)
+  const permissions: WebsitePermission[] = []
 
-  const selected = walletIdentities.filter(identifier => website.identities.includes(identifier))
-  const allSelected = walletIdentities.length > 0 && selected.length === walletIdentities.length
-  const busy = isSaving || isDisconnecting
-
-  const toggle = (identifier: string): void => {
-    onIdentitiesChange(website.id, selected.includes(identifier)
-      ? selected.filter(id => id !== identifier)
-      : [...selected, identifier])
+  if (walletIdentities.length > 0) {
+    permissions.push({
+      type: 'identities',
+      options: walletIdentities,
+      selected: website.identities,
+      onChange: values => onPermissionChange(website.id, values)
+    })
   }
-
-  const toggleAll = (): void => onIdentitiesChange(website.id, allSelected ? [] : walletIdentities)
 
   return (
     <div className='flex flex-col gap-3 p-4 rounded-3xl bg-dash-primary-dark-blue/[0.03]'>
@@ -63,39 +60,17 @@ export const ConnectedWebsiteItem: React.FC<ConnectedWebsiteItemProps> = ({
           colorScheme='lightBlue'
           className='h-8 !min-h-auto shrink-0'
           onClick={() => onDisconnect(website.id)}
-          disabled={isDisconnecting}
+          disabled={disabled}
         >
           {isDisconnecting ? 'Disconnecting...' : 'Disconnect'}
         </Button>
       </div>
 
-      {walletIdentities.length > 0
-        ? (
-          <div className='flex flex-col gap-2'>
-            <div className='flex items-center gap-1.5 min-w-0'>
-              <Text size='xs' weight='medium' dim className='shrink-0'>Can see</Text>
-              <IdentityMultiSelectChip
-                selected={selected}
-                total={walletIdentities.length}
-                allSelected={allSelected}
-                open={open}
-                onClick={() => setOpen(prev => !prev)}
-                disabled={isDisconnecting}
-              />
-            </div>
-            {open && (
-              <IdentityChecklist
-                identities={walletIdentities}
-                selected={selected}
-                allSelected={allSelected}
-                onToggle={toggle}
-                onToggleAll={toggleAll}
-                disabled={busy}
-              />
-            )}
-          </div>
-          )
-        : <Text size='xs' weight='medium' dim>This wallet has no identities yet</Text>}
+      <div className='flex flex-col gap-2'>
+        {walletIdentities.length === 0 && <Text size='xs' dim>This wallet has no identities yet</Text>}
+        {permissions.length > 0 && <WebsitePermissionSelectors permissions={permissions} disabled={disabled} />}
+        {isSaving && <Text size='xs' dim role='status'>Saving permissions...</Text>}
+      </div>
     </div>
   )
 }
