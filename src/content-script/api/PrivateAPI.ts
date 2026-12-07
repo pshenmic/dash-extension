@@ -43,6 +43,10 @@ import { CoreTransactionSignaturesRepository } from '../repository/CoreTransacti
 import { GetCoreTransactionSignatureHandler } from './private/coreTransactionSignatures/getCoreTransactionSignature'
 import { ApproveCoreTransactionSignatureHandler } from './private/coreTransactionSignatures/approveCoreTransactionSignature'
 import { RejectCoreTransactionSignatureHandler } from './private/coreTransactionSignatures/rejectCoreTransactionSignature'
+import { GetMessageSignatureHandler } from './private/messageSignatures/getMessageSignature'
+import { ApproveMessageSignatureHandler } from './private/messageSignatures/approveMessageSignature'
+import { RejectMessageSignatureHandler } from './private/messageSignatures/rejectMessageSignature'
+import { MessageSignaturesRepository } from '../repository/MessageSignaturesRepository'
 import { ExportPrivateKeyHandler } from './private/identities/exportPrivateKey'
 import { RegisterUsernameHandler } from './private/identities/registerUsername'
 import { ImportMasternodeIdentityHandler } from './private/identities/importMasternodeIdentity'
@@ -154,6 +158,7 @@ export class PrivateAPI extends MessageDispatcher {
     const keypairRepository = new KeypairRepository(this.storageAdapter, this.sdk)
     const stateTransitionsRepository = new StateTransitionsRepository(this.storageAdapter)
     const appConnectRepository = new AppConnectRepository(this.storageAdapter)
+    const messageSignaturesRepository = new MessageSignaturesRepository(this.storageAdapter)
     const assetLockFundingAddressesRepository = new AssetLockFundingAddressesRepository(this.storageAdapter)
     const walletSettingsRepository = new WalletSettingsRepository(this.storageAdapter)
     const pendingAssetLocksRepository = new PendingAssetLocksRepository(this.storageAdapter)
@@ -236,6 +241,9 @@ export class PrivateAPI extends MessageDispatcher {
       [MessagingMethods.GET_CORE_TRANSACTION_SIGNATURE]: new GetCoreTransactionSignatureHandler(coreTransactionSignaturesRepository, walletRepository, coreSpend),
       [MessagingMethods.APPROVE_CORE_TRANSACTION_SIGNATURE]: new ApproveCoreTransactionSignatureHandler(coreTransactionSignaturesRepository, walletRepository, coreSpend),
       [MessagingMethods.REJECT_CORE_TRANSACTION_SIGNATURE]: new RejectCoreTransactionSignatureHandler(coreTransactionSignaturesRepository),
+      [MessagingMethods.GET_MESSAGE_SIGNATURE]: new GetMessageSignatureHandler(messageSignaturesRepository),
+      [MessagingMethods.APPROVE_MESSAGE_SIGNATURE]: new ApproveMessageSignatureHandler(messageSignaturesRepository, walletRepository, this.sdk, coreExplorer),
+      [MessagingMethods.REJECT_MESSAGE_SIGNATURE]: new RejectMessageSignatureHandler(messageSignaturesRepository),
       [MessagingMethods.REGISTER_USERNAME]: new RegisterUsernameHandler(identitiesRepository, walletRepository, keypairRepository, this.sdk),
       [MessagingMethods.CREATE_STATE_TRANSITION]: new CreateStateTransitionHandler(stateTransitionsRepository),
       [MessagingMethods.CREATE_IDENTITY_PRIVATE_KEY]: new CreateIdentityPrivateKeyHandler(walletRepository, identitiesRepository, keypairRepository, this.storageAdapter, stateTransitionsRepository, this.sdk),

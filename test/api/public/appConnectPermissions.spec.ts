@@ -1,3 +1,4 @@
+import { installWebLocks } from '../../helpers/webLocks'
 import { DashPlatformSDK } from 'dash-platform-sdk'
 import { DashCoreSDK } from 'dash-core-sdk'
 import { base64 } from '@scure/base'
@@ -21,9 +22,14 @@ import { MAX_STATE_TRANSITION_SIZE_BASE64 } from '../../../src/constants'
 // PublicAPI.handleMessage, the same entry point a page's postMessage reaches,
 // so the authorization that sits in front of the handlers is covered too.
 describe('what a connected website may see', () => {
+  let uninstallLocks: () => void
+  beforeAll(() => { uninstallLocks = installWebLocks() })
+  afterAll(() => { uninstallLocks() })
   const origin = 'https://app.example.com'
   const identityA = 'HT3pUBM1Uv2mKgdPEN1gxa7A4PdsvNY89aJbdSKQb5wR'
   const identityB = '2HPEBQW4JgatyogjFc5KdYzAXaPAyTEG4ShYYKS7w643'
+  const coreAddress = 'yTbTaGZGMhyLkHNnLKhNLpBnCHnDwXqdQS'
+  const otherCoreAddress = 'yfZAr4GgoHfNvBNrGDRbDPjzCVQnGBzHRE'
 
   let sdk: DashPlatformSDK
   let privateAPIClient: PrivateAPIClient
@@ -175,6 +181,72 @@ describe('what a connected website may see', () => {
 
       expect(Object.keys(await call(MessagingMethods.GET_CORE_BALANCE, {})).sort())
         .toEqual(['balance', 'network'])
+    })
+  })
+
+  describe('signing a message', () => {
+    const message = 'Sign in to app.example.com, nonce 4f2a'
+
+    const ask = async (payload: object = { message, address: coreAddress }): Promise<any> =>
+      await call(MessagingMethods.SIGN_MESSAGE, payload)
+
+    it('is refused before the user approves the connection', async () => {
+      await expect(ask()).rejects.toThrow(`Application on url ${origin} is not authorized`)
+    })
+
+    it('queues a pending request and points at the screen that answers it', async () => {
+      await privateAPIClient.approveAppConnect(connectId, [identityA])
+
+      const { request, redirectUrl } = await ask()
+
+      expect(request.status).toBe('pending')
+      expect(request.message).toBe(message)
+      expect(request.origin).toBe(origin)
+      expect(request.address).toBe(coreAddress)
+      expect(request.signature).toBeNull()
+      expect(redirectUrl).toContain(request.id)
+    })
+
+    it('answers a repeat ask with the same request, which is how a page polls', async () => {
+      await privateAPIClient.approveAppConnect(connectId, [identityA])
+
+      const first = await ask()
+      const second = await ask()
+
+      expect(second.request.id).toBe(first.request.id)
+    })
+
+    it('makes the same message asked of another address a request of its own', async () => {
+      await privateAPIClient.approveAppConnect(connectId, [identityA])
+
+      const first = await ask()
+      const second = await ask({ message, address: otherCoreAddress })
+
+      expect(second.request.id).not.toBe(first.request.id)
+    })
+
+    it('refuses an ask with no address to sign with', async () => {
+      await privateAPIClient.approveAppConnect(connectId, [identityA])
+
+      await expect(ask({ message })).rejects.toThrow('address must be a non-empty Core address')
+    })
+
+    it('tells the website it was turned down', async () => {
+      await privateAPIClient.approveAppConnect(connectId, [identityA])
+
+      const { request } = await ask()
+      await privateAPIClient.rejectMessageSignature(request.id)
+
+      expect((await ask()).request.status).toBe('rejected')
+    })
+
+    it('does not let a website answer its own request', async () => {
+      await privateAPIClient.approveAppConnect(connectId, [identityA])
+
+      const { request } = await ask()
+
+      await expect(call(MessagingMethods.APPROVE_MESSAGE_SIGNATURE, { id: request.id, password: 'test' }))
+        .rejects.toThrow('Could not find handler for method APPROVE_MESSAGE_SIGNATURE')
     })
   })
 
