@@ -25,4 +25,8 @@ describe('the signature request id', () => {
     expect(messageSignatureId(origin, message, address))
       .not.toBe(messageSignatureId(origin, `${message} and more`, address))
   })
+  it('separates field boundaries even when the message or address contains newlines', () => {
+    expect(messageSignatureId(origin, 'challenge\nextra', address))
+      .not.toBe(messageSignatureId(origin, 'challenge', `extra\n${address}`))
+  })
 })

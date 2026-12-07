@@ -37,19 +37,23 @@ export class GetCoreTransactionSignatureHandler implements APIHandler {
   async handle (event: EventData): Promise<GetCoreTransactionSignatureResponse> {
     const payload: GetCoreTransactionSignaturePayload = event.payload
 
-    const request = await this.coreTransactionSignaturesRepository.getById(payload.id)
-
-    if (request == null) {
-      throw new Error(`Transaction signature request ${payload.id} not found`)
-    }
-
     const wallet = await this.walletRepository.getCurrent()
 
     if (wallet == null) {
       throw new Error('No wallet is chosen')
     }
 
-    const xpub = await this.walletRepository.getCoreAccountXpub(0)
+    // Request and xpub come from this one wallet, so a switch while the screen
+    // is open cannot summarize another wallet's coins.
+    const scope = { network: wallet.network, walletId: wallet.walletId }
+
+    const request = await this.coreTransactionSignaturesRepository.forScope(scope).getById(payload.id)
+
+    if (request == null) {
+      throw new Error(`Transaction signature request ${payload.id} not found`)
+    }
+
+    const xpub = await this.walletRepository.forScope(scope).getCoreAccountXpub(0)
 
     if (xpub == null) {
       throw new Error('Core xpub is not initialized. Call INIT_ACCOUNT_XPUBS with the wallet password after unlocking')

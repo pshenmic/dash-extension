@@ -31,7 +31,7 @@ export class RejectPaymentRequestHandler implements APIHandler {
       }
 
       const unsigned = request.status === PaymentRequestStatus.pending ||
-        (request.status === PaymentRequestStatus.processing && request.transactions.length === 0)
+        (request.status === PaymentRequestStatus.processing && request.transaction == null)
 
       if (!unsigned) {
         throw new Error(`Payment request ${request.id} is ${request.status} and can no longer be rejected`)

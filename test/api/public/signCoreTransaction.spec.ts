@@ -2,6 +2,7 @@ import hash from 'hash.js'
 import { PublicAPI } from '../../../src/content-script/api/PublicAPI'
 import { CoreTransactionSignaturesRepository } from '../../../src/content-script/repository/CoreTransactionSignaturesRepository'
 import { MessagingMethods } from '../../../src/types/enums/MessagingMethods'
+import { CoreTransactionSignatureStatus } from '../../../src/types/enums/CoreTransactionSignatureStatus'
 import { coreTransactionSignatureId } from '../../../src/utils/coreTransactionSignature'
 
 const ORIGIN = 'https://swap.example.com'
@@ -72,6 +73,30 @@ describe('a website asks to sign a Core transaction', () => {
 
     expect(answered.request.status).toBe('approved')
     expect(answered.request.signedHex).toBe('0200')
+  })
+
+  it('opens a new attempt after rejection and keeps each decision available to its own poll', async () => {
+    const firstAttempt = { hex: HEX, attemptId: 'a'.repeat(32) }
+    const nextAttempt = { hex: HEX, attemptId: 'b'.repeat(32) }
+    const repository = new CoreTransactionSignaturesRepository(publicAPI.storageAdapter)
+    const createOrRead = async (payload: object): Promise<any> => await call(MessagingMethods.SIGN_CORE_TRANSACTION, payload)
+
+    const first = await createOrRead(firstAttempt)
+    await repository.resolve(first.request.id, CoreTransactionSignatureStatus.rejected)
+
+    await expect(createOrRead({ ...nextAttempt, poll: true })).rejects.toThrow('not found')
+    const next = await createOrRead(nextAttempt)
+    expect(next.request.id).not.toBe(first.request.id)
+    expect(next.redirectUrl).toContain(next.request.id)
+    expect(next.request.status).toBe('pending')
+
+    await repository.approve(next.request.id, '0200', 'b'.repeat(64))
+    expect((await createOrRead({ ...firstAttempt, poll: true })).request).toMatchObject({
+      id: first.request.id, status: 'rejected', signedHex: null
+    })
+    expect((await createOrRead({ ...nextAttempt, poll: true })).request).toMatchObject({
+      id: next.request.id, status: 'approved', signedHex: '0200'
+    })
   })
 
   it('gives another website asking for the same bytes a request of its own', async () => {

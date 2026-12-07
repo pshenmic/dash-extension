@@ -1,3 +1,5 @@
+import { RejectMessageSignatureHandler } from '../../../../src/content-script/api/private/messageSignatures/rejectMessageSignature'
+import { installWebLocks } from '../../../helpers/webLocks'
 import { base64 } from '@scure/base'
 import { Network, PrivateKey, recoverMessageSigner } from 'dash-core-sdk'
 import { ApproveMessageSignatureHandler } from '../../../../src/content-script/api/private/messageSignatures/approveMessageSignature'
@@ -40,19 +42,21 @@ describe('ApproveMessageSignatureHandler', () => {
   const approve = async (payload: any = { id, password: 'test' }): Promise<any> =>
     await handler.handle(event(payload))
 
+  let uninstallLocks: () => void
+  beforeAll(() => { uninstallLocks = installWebLocks() })
+  afterAll(() => { uninstallLocks() })
+
   beforeEach(async () => {
     jest.clearAllMocks()
 
     storage = new MemoryStorageAdapter()
     await storage.set('network', 'testnet')
     await storage.set('currentWalletId', 'wallet1')
-    // Every MemoryStorageAdapter shares one module-level cache, so a record
-    // written by the previous test is still there.
-    await storage.set('messageSignatures_testnet_wallet1', {})
 
+    // Every MemoryStorageAdapter shares one module-level cache and the id is
+    // the same in every test, so the request is written afresh each time.
     repository = new MessageSignaturesRepository(storage)
-    id = messageSignatureId(ORIGIN, MESSAGE, ADDRESS)
-    await repository.create(id, ORIGIN, MESSAGE, ADDRESS)
+    id = (await repository.create(messageSignatureId(ORIGIN, MESSAGE, ADDRESS), ORIGIN, MESSAGE, ADDRESS)).id
 
     deriveCoreAddressPrivateKey.mockResolvedValue({ bytes: () => addressKey.bytes() })
 
@@ -60,6 +64,7 @@ describe('ApproveMessageSignatureHandler', () => {
       getCurrent: jest.fn(async () => ({ walletId: 'wallet1', type: 'seedphrase', network: 'testnet' })),
       getCoreAccountXpub: jest.fn(async () => 'tpubAccountXpub')
     }
+    walletRepository.forScope = jest.fn(() => walletRepository)
     sdk = {}
     coreExplorer = { getXpubSummary: jest.fn(async () => ({ nextUnused: { receiving: 1, change: 1 } })) }
 
@@ -129,5 +134,44 @@ describe('ApproveMessageSignatureHandler', () => {
     expect(handler.validatePayload({ id: '', password: 'test' })).toMatch(/ID/)
     expect(handler.validatePayload({ id, password: '' })).toMatch(/Password/)
     expect(handler.validatePayload({ id, password: 'test' })).toBeNull()
+  })
+  it('keeps xpub and signature persistence in the original wallet scope', async () => {
+    coreExplorer.getXpubSummary.mockImplementation(async () => {
+      await storage.set('currentWalletId', 'wallet2')
+      await storage.set('network', 'mainnet')
+      return { nextUnused: { receiving: 1, change: 1 } }
+    })
+    const result = await approve()
+    expect(walletRepository.forScope).toHaveBeenCalledWith({ network: 'testnet', walletId: 'wallet1' })
+    expect((await repository.forScope({ network: 'testnet', walletId: 'wallet1' }).getById(id))?.signature).toBe(result.signature)
+    expect(await repository.getById(id)).toBeNull()
+    expect(recoverMessageSigner(MESSAGE, base64.decode(result.signature)).getAddress(Network.Testnet)).toBe(ADDRESS)
+  })
+
+  it('refuses an expired request before derivation', async () => {
+    const now = Date.now()
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(now + 2 * 60 * 60 * 1000)
+    try {
+      await expect(approve()).rejects.toThrow('not found')
+      expect(deriveCoreAddressPrivateKey).not.toHaveBeenCalled()
+    } finally { clock.mockRestore() }
+  })
+
+  it('signs once under concurrent approval', async () => {
+    const results = await Promise.allSettled([approve(), approve()])
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1)
+    expect(deriveCoreAddressPrivateKey).toHaveBeenCalledTimes(1)
+  })
+  it('refuses a derived key that disagrees with the stored address', async () => {
+    const other = PrivateKey.fromBytes(new Uint8Array(32).fill(8), 'testnet')
+    deriveCoreAddressPrivateKey.mockResolvedValueOnce({ bytes: () => other.bytes() })
+    await expect(approve()).rejects.toThrow('Derived key does not match Core address')
+    expect((await repository.getById(id))?.signature).toBeNull()
+  })
+
+  it('cannot both approve and reject one instance', async () => {
+    const results = await Promise.allSettled([approve(), new RejectMessageSignatureHandler(repository).handle(event({ id }))])
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1)
+    expect(deriveCoreAddressPrivateKey).toHaveBeenCalledTimes(1)
   })
 })

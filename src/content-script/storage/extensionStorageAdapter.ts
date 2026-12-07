@@ -1,5 +1,4 @@
 import { StorageAdapter } from './storageAdapter'
-import { ProxyStorageAdapter } from '../../backend/proxyStorageAdapter'
 
 export class ExtensionStorageAdapter implements StorageAdapter {
   getAll = async (): Promise<object> => {
@@ -23,8 +22,4 @@ export class ExtensionStorageAdapter implements StorageAdapter {
   remove = async (key: string): Promise<void> => {
     await chrome.storage.local.remove(key)
   }
-
-  // Serialize updates with the offscreen backend through the same service worker.
-  replaceIfUnchanged = async (key: string, expected: object | null, value: object): Promise<boolean> =>
-    await new ProxyStorageAdapter().replaceIfUnchanged(key, expected, value)
 }

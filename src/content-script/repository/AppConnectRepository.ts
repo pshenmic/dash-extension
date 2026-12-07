@@ -26,8 +26,7 @@ export class AppConnectRepository {
       id,
       status: AppConnectStatus.pending,
       url,
-      identities: [],
-      addresses: []
+      identities: []
     }
 
     const appConnects = (await this.storageAdapter.get(storageKey) ?? {}) as AppConnectsStorageSchema
@@ -64,8 +63,7 @@ export class AppConnectRepository {
     return {
       ...appConnects[id],
       status: AppConnectStatus[appConnects[id].status],
-      identities: appConnects[id].identities ?? [],
-      addresses: appConnects[id].addresses ?? []
+      identities: appConnects[id].identities ?? []
     }
   }
 
@@ -88,8 +86,7 @@ export class AppConnectRepository {
             id,
             url: entry.url,
             status: AppConnectStatus[entry.status],
-            identities: entry.identities ?? [],
-            addresses: entry.addresses ?? []
+            identities: entry.identities ?? []
           }
         ]),
       [])
@@ -136,8 +133,7 @@ export class AppConnectRepository {
     return {
       ...appConnects[id],
       status: AppConnectStatus[appConnects[id].status],
-      identities: appConnects[id].identities ?? [],
-      addresses: appConnects[id].addresses ?? []
+      identities: appConnects[id].identities ?? []
     }
   }
 
@@ -160,29 +156,6 @@ export class AppConnectRepository {
     }
 
     appConnects[id].identities = identities
-
-    await this.storageAdapter.set(storageKey, appConnects)
-  }
-
-  // Core (L1) addresses this website may see. Replaces the whole grant, so
-  // revoking is the same call with a shorter list.
-  async setAddresses (id: string, addresses: string[]): Promise<void> {
-    const network = await this.storageAdapter.get('network') as string
-    const walletId = await this.storageAdapter.get('currentWalletId') as string | null
-
-    if (walletId == null) {
-      throw new Error('Wallet is not chosen')
-    }
-
-    const storageKey = `appConnects_${network}_${walletId}`
-
-    const appConnects = (await this.storageAdapter.get(storageKey) ?? {}) as AppConnectsStorageSchema
-
-    if (appConnects[id] == null) {
-      throw new Error(`Could not find AppConnect with id ${id}`)
-    }
-
-    appConnects[id].addresses = addresses
 
     await this.storageAdapter.set(storageKey, appConnects)
   }

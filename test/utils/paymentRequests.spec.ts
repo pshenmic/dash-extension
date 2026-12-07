@@ -1,16 +1,12 @@
 import {
   applyPaymentCancellation,
   isPaymentRequestExpired,
-  PAYMENT_ROUTES,
-  paymentSourcesFor,
   toPaymentRequestView,
   validatePaymentAmount
 } from '../../src/utils/paymentRequests'
 import { PaymentRequest } from '../../src/types/PaymentRequest'
 import { PaymentRequestStatus } from '../../src/types/enums/PaymentRequestStatus'
 import { PAYMENT_REQUEST_TTL_MS } from '../../src/constants'
-import { PaymentRouter } from '../../src/content-script/api/private/payments/PaymentRouter'
-import { CoreToCorePaymentRoute } from '../../src/content-script/api/private/payments/CoreToCorePaymentRoute'
 
 const request = (overrides: Partial<PaymentRequest> = {}): PaymentRequest => ({
   id: 'r1',
@@ -18,14 +14,12 @@ const request = (overrides: Partial<PaymentRequest> = {}): PaymentRequest => ({
   network: 'testnet',
   walletId: 'abcdef',
   address: 'yVUKAMNURsDaGB4GFZgJUmYBoBJTW32stY',
-  addressType: 'core',
   amountDuffs: '10000000',
   fromAddress: null,
   status: PaymentRequestStatus.pending,
   createdAt: 1_000,
-  source: null,
   feeDuffs: null,
-  transactions: [],
+  transaction: null,
   result: null,
   error: null,
   ...overrides
@@ -33,8 +27,8 @@ const request = (overrides: Partial<PaymentRequest> = {}): PaymentRequest => ({
 
 describe('validatePaymentAmount', () => {
   it('takes a positive integer string of duffs', () => {
-    expect(validatePaymentAmount('1')).toBeNull()
-    expect(validatePaymentAmount('10000000', 'core')).toBeNull()
+    expect(validatePaymentAmount('547')).toBeNull()
+    expect(validatePaymentAmount('10000000')).toBeNull()
   })
 
   it.each([
@@ -53,9 +47,8 @@ describe('validatePaymentAmount', () => {
     expect(validatePaymentAmount('2100000000000001')).toMatch('must not exceed')
   })
 
-  it('refuses a Core payment no node would relay', () => {
-    expect(validatePaymentAmount('546', 'core')).toMatch('greater than 546 duffs')
-    expect(validatePaymentAmount('546', 'platform')).toBeNull()
+  it('refuses a payment no node would relay', () => {
+    expect(validatePaymentAmount('546')).toMatch('greater than 546 duffs')
   })
 })
 
@@ -82,39 +75,15 @@ describe('isPaymentRequestExpired', () => {
 })
 
 describe('toPaymentRequestView', () => {
-  it('tells the website nothing about the source, the fee or the signed bytes', () => {
-    const result = { id: 'r1', address: 'yVUKAMNURsDaGB4GFZgJUmYBoBJTW32stY', amountDuffs: '10000000', delivery: 'sent' as const, transactions: [{ type: 'core' as const, txid: 'b'.repeat(64) }] }
+  it('tells the website nothing about the fee or the signed bytes', () => {
+    const result = { id: 'r1', address: 'yVUKAMNURsDaGB4GFZgJUmYBoBJTW32stY', amountDuffs: '10000000', txid: 'b'.repeat(64) }
     const view = toPaymentRequestView(request({
       status: PaymentRequestStatus.completed,
-      source: 'core',
       feeDuffs: '226',
-      transactions: [{ type: 'core', txid: 'b'.repeat(64), hex: '0100' }],
+      transaction: { txid: 'b'.repeat(64), hex: '0100' },
       result
     }))
 
     expect(view).toEqual({ id: 'r1', status: PaymentRequestStatus.completed, result, error: null })
-  })
-})
-
-describe('payment routes', () => {
-  it('lists Core as the only source, and only for a Core recipient', () => {
-    expect(paymentSourcesFor('core')).toEqual(['core'])
-    expect(paymentSourcesFor('platform')).toEqual([])
-    expect(paymentSourcesFor('orchard')).toEqual([])
-  })
-
-  it('has a route the backend can run behind every pair it lists', () => {
-    const router = new PaymentRouter([new CoreToCorePaymentRoute({} as any, {} as any)])
-
-    for (const { source, recipient } of PAYMENT_ROUTES) {
-      expect(router.get(source, recipient).source).toBe(source)
-    }
-  })
-
-  it('refuses a pair no route serves, by name', () => {
-    const router = new PaymentRouter([new CoreToCorePaymentRoute({} as any, {} as any)])
-
-    expect(() => router.get('platform', 'core')).toThrow('Paying a Core address from Platform funds is not supported yet')
-    expect(() => router.get('core', 'orchard')).toThrow('Paying an Orchard address from Core funds is not supported yet')
   })
 })

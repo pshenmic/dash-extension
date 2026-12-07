@@ -1,18 +1,9 @@
+import type { RepositoryScope } from '../../types/RepositoryScope'
 import type { StorageAdapter } from '../storage/storageAdapter'
-import type {
-  CoreTransactionSignaturesStoreSchema,
-  CoreTransactionSignatureStoreSchema
-} from '../storage/storageSchema'
+import type { CoreTransactionSignatureStoreSchema } from '../storage/storageSchema'
 import { CoreTransactionSignatureStatus } from '../../types/enums/CoreTransactionSignatureStatus'
 import type { CoreTransactionSignature } from '../../types/CoreTransactionSignature'
-import {
-  MAX_SIGNED_CORE_TRANSACTION_HEX,
-  MAX_STORED_CORE_TRANSACTION_SIGNATURE_BYTES,
-  MAX_STORED_CORE_TRANSACTION_SIGNATURES,
-  MESSAGING_TIMEOUT,
-  STATE_TRANSITION_PENDING_TTL_MS,
-  STATE_TRANSITION_RESOLVED_TTL_MS
-} from '../../constants'
+import { STATE_TRANSITION_PENDING_TTL_MS, STATE_TRANSITION_RESOLVED_TTL_MS } from '../../constants'
 
 // A request nobody answered is the leak: a window closed with the X leaves the
 // row pending forever, and the page stopped waiting long before. The same
@@ -22,36 +13,6 @@ const isExpired = (request: CoreTransactionSignatureStoreSchema, now: number): b
   const ttl = request.resolvedAt == null ? STATE_TRANSITION_PENDING_TTL_MS : STATE_TRANSITION_RESOLVED_TTL_MS
 
   return now - since > ttl
-}
-
-function fitStore (requests: CoreTransactionSignaturesStoreSchema, request: CoreTransactionSignatureStoreSchema, now: number, reservePending: boolean): CoreTransactionSignaturesStoreSchema {
-  const kept = new Map(Object.entries(requests).filter(([id, entry]) => id !== request.id && !isExpired(entry, now)))
-  kept.set(request.id, request)
-
-  const encoder = new TextEncoder()
-  const sizeOf = (entry: CoreTransactionSignatureStoreSchema): number => {
-    // A Core input grows by at most a standard P2PKH unlocking script when signed.
-    const reserved = reservePending && entry.status === CoreTransactionSignatureStatus.pending ? 4 * entry.hex.length : 0
-    return encoder.encode(JSON.stringify(entry)).length + entry.id.length + 4 + reserved
-  }
-  let size = [...kept.values()].reduce((total, entry) => total + sizeOf(entry), 2)
-
-  // Keep active requests and results the page may still be polling for.
-  const evictable = [...kept.values()]
-    .filter(entry => entry.resolvedAt != null && now - entry.resolvedAt > MESSAGING_TIMEOUT)
-    .sort((left, right) => (left.resolvedAt ?? now) - (right.resolvedAt ?? now))
-
-  while (kept.size > MAX_STORED_CORE_TRANSACTION_SIGNATURES || size > MAX_STORED_CORE_TRANSACTION_SIGNATURE_BYTES) {
-    const oldest = evictable.shift()
-    if (oldest == null) {
-      throw new Error('Too many recent transaction signing requests. Try again in a few minutes.')
-    }
-
-    kept.delete(oldest.id)
-    size -= sizeOf(oldest)
-  }
-
-  return Object.fromEntries(kept)
 }
 
 const toSignature = (request: CoreTransactionSignatureStoreSchema): CoreTransactionSignature => ({
@@ -64,60 +25,68 @@ const toSignature = (request: CoreTransactionSignatureStoreSchema): CoreTransact
   error: request.error
 })
 
+/**
+ * Transactions websites asked this wallet to sign, one storage key each.
+ *
+ * A request is written by two contexts: the content script of the website that
+ * asked creates it, and the backend records the user's answer. One key per
+ * request keeps a write to one from ever overwriting another, the way payment
+ * requests are kept. The website's side never writes a request after creating
+ * it.
+ */
 export class CoreTransactionSignaturesRepository {
   storageAdapter: StorageAdapter
+  scope?: RepositoryScope
 
-  constructor (storageAdapter: StorageAdapter) {
+  constructor (storageAdapter: StorageAdapter, scope?: RepositoryScope) {
     this.storageAdapter = storageAdapter
+    this.scope = scope
   }
 
-  private async getStorageKey (): Promise<string> {
-    const network = await this.storageAdapter.get('network') as string
-    const walletId = await this.storageAdapter.get('currentWalletId') as string | null
+  forScope (scope: RepositoryScope): CoreTransactionSignaturesRepository {
+    return new CoreTransactionSignaturesRepository(this.storageAdapter, scope)
+  }
+
+  private async getStorageKey (id: string): Promise<string> {
+    const network = this.scope?.network ?? await this.storageAdapter.get('network') as string
+    const walletId = this.scope?.walletId ?? await this.storageAdapter.get('currentWalletId') as string | null
 
     if (walletId == null) {
       throw new Error('Wallet is not chosen')
     }
 
-    return `coreTransactionSignatures_${network}_${walletId}`
+    return `coreTransactionSignature_${network}_${walletId}_${id}`
   }
 
   async create (id: string, origin: string, hex: string): Promise<CoreTransactionSignature> {
-    if (hex.length > MAX_SIGNED_CORE_TRANSACTION_HEX) {
-      throw new Error(`Transaction is too large: ${hex.length} hex characters, maximum ${MAX_SIGNED_CORE_TRANSACTION_HEX}`)
+    const request: CoreTransactionSignatureStoreSchema = {
+      id,
+      origin,
+      hex,
+      status: CoreTransactionSignatureStatus.pending,
+      signedHex: null,
+      txid: null,
+      error: null,
+      createdAt: Date.now(),
+      resolvedAt: null
     }
 
-    return await this.update(requests => {
-      const now = Date.now()
-      const existing = requests[id]
+    await this.storageAdapter.set(await this.getStorageKey(id), request)
 
-      if (existing != null && !isExpired(existing, now)) {
-        return { request: existing }
-      }
-
-      const request: CoreTransactionSignatureStoreSchema = {
-        id,
-        origin,
-        hex,
-        status: CoreTransactionSignatureStatus.pending,
-        signedHex: null,
-        txid: null,
-        error: null,
-        createdAt: now,
-        resolvedAt: null
-      }
-
-      return { request, replacement: fitStore(requests, request, now, true) }
-    })
+    return toSignature(request)
   }
 
+  // An expired request reads as gone, so asking again starts a new one.
   async getById (id: string): Promise<CoreTransactionSignature | null> {
-    const storageKey = await this.getStorageKey()
-    const requests = (await this.storageAdapter.get(storageKey) ?? {}) as CoreTransactionSignaturesStoreSchema
+    const request = await this.storageAdapter.get(await this.getStorageKey(id)) as CoreTransactionSignatureStoreSchema | null
 
-    const request = requests[id]
+    return request == null || isExpired(request, Date.now()) ? null : toSignature(request)
+  }
 
-    return request == null ? null : toSignature(request)
+  // Held by the backend while the user's answer is carried out, so a second
+  // answer waits instead of signing again.
+  async withLock<T> (id: string, operation: () => Promise<T>): Promise<T> {
+    return await navigator.locks.request(await this.getStorageKey(id), operation)
   }
 
   // The user approved: the signed bytes and the id they will be known by.
@@ -142,41 +111,22 @@ export class CoreTransactionSignaturesRepository {
     id: string,
     change: (request: CoreTransactionSignatureStoreSchema) => void
   ): Promise<CoreTransactionSignature> {
-    return await this.update(requests => {
-      const current = requests[id]
+    const storageKey = await this.getStorageKey(id)
+    const request = await this.storageAdapter.get(storageKey) as CoreTransactionSignatureStoreSchema | null
 
-      if (current == null) {
-        throw new Error(`Transaction signature request ${id} not found`)
-      }
-
-      if (current.status !== CoreTransactionSignatureStatus.pending) {
-        throw new Error(`Transaction signature request ${id} is already ${current.status}`)
-      }
-
-      const now = Date.now()
-      const request = { ...current, resolvedAt: now }
-      change(request)
-      const replacement = request.signedHex == null
-        ? { ...requests, [id]: request }
-        : fitStore(requests, request, now, false)
-      return { request, replacement }
-    })
-  }
-
-  private async update (mutate: (requests: CoreTransactionSignaturesStoreSchema) => {
-    request: CoreTransactionSignatureStoreSchema
-    replacement?: CoreTransactionSignaturesStoreSchema
-  }): Promise<CoreTransactionSignature> {
-    const storageKey = await this.getStorageKey()
-    const { replaceIfUnchanged } = this.storageAdapter
-    if (replaceIfUnchanged == null) throw new Error('Conditional storage replacement is unavailable')
-
-    for (;;) {
-      const current = await this.storageAdapter.get(storageKey) as CoreTransactionSignaturesStoreSchema | null
-      const { request, replacement } = mutate(current ?? {})
-      if (replacement == null || await replaceIfUnchanged(storageKey, current, replacement)) {
-        return toSignature(request)
-      }
+    if (request == null || isExpired(request, Date.now())) {
+      throw new Error(`Transaction signature request ${id} not found`)
     }
+
+    if (request.status !== CoreTransactionSignatureStatus.pending) {
+      throw new Error(`Transaction signature request ${id} is already ${request.status}`)
+    }
+
+    change(request)
+    request.resolvedAt = Date.now()
+
+    await this.storageAdapter.set(storageKey, request)
+
+    return toSignature(request)
   }
 }

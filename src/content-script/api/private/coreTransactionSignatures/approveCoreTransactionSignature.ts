@@ -37,43 +37,50 @@ export class ApproveCoreTransactionSignatureHandler implements APIHandler {
   async handle (event: EventData): Promise<CoreTransactionSignature> {
     const payload: ApproveCoreTransactionSignaturePayload = event.payload
 
-    const request = await this.coreTransactionSignaturesRepository.getById(payload.id)
-
-    if (request == null) {
-      throw new Error(`Transaction signature request ${payload.id} not found`)
-    }
-
-    if (request.status !== CoreTransactionSignatureStatus.pending) {
-      throw new Error(`Transaction signature request ${payload.id} is already ${request.status}`)
-    }
-
     const wallet = await this.walletRepository.getCurrent()
 
     if (wallet == null) {
       throw new Error('No wallet is chosen')
     }
 
-    if (wallet.type !== WalletType.seedphrase) {
-      throw new Error('Signing a transaction is only supported for a seedphrase wallet')
-    }
+    // Request, key and stored answer all come from this one wallet, so a switch
+    // halfway cannot sign with one wallet and store the result under another.
+    const scope = { network: wallet.network, walletId: wallet.walletId }
+    const repository = this.coreTransactionSignaturesRepository.forScope(scope)
 
-    const xpub = await this.walletRepository.getCoreAccountXpub(0)
+    return await repository.withLock(payload.id, async () => {
+      const request = await repository.getById(payload.id)
 
-    if (xpub == null) {
-      throw new Error('Core xpub is not initialized. Call INIT_ACCOUNT_XPUBS with the wallet password after unlocking')
-    }
+      if (request == null) {
+        throw new Error(`Transaction signature request ${payload.id} not found`)
+      }
 
-    try {
-      const signed = await this.coreSpend.signForeignTransaction(wallet, payload.password, request.hex, xpub)
+      if (request.status !== CoreTransactionSignatureStatus.pending) {
+        throw new Error(`Transaction signature request ${payload.id} is already ${request.status}`)
+      }
 
-      return await this.coreTransactionSignaturesRepository.approve(payload.id, signed.hex, signed.txid)
-    } catch (e: any) {
-      // The page is waiting on this record; leaving it pending would hold the
-      // website until its own timeout with nothing to show the user.
-      await this.coreTransactionSignaturesRepository.resolve(payload.id, CoreTransactionSignatureStatus.error, e.message)
+      if (wallet.type !== WalletType.seedphrase) {
+        throw new Error('Signing a transaction is only supported for a seedphrase wallet')
+      }
 
-      throw e
-    }
+      const xpub = await this.walletRepository.forScope(scope).getCoreAccountXpub(0)
+
+      if (xpub == null) {
+        throw new Error('Core xpub is not initialized. Call INIT_ACCOUNT_XPUBS with the wallet password after unlocking')
+      }
+
+      try {
+        const signed = await this.coreSpend.signForeignTransaction(wallet, payload.password, request.hex, xpub)
+
+        return await repository.approve(payload.id, signed.hex, signed.txid)
+      } catch (e: any) {
+        // The page is waiting on this record; leaving it pending would hold the
+        // website until its own timeout with nothing to show the user.
+        await repository.resolve(payload.id, CoreTransactionSignatureStatus.error, e.message)
+
+        throw e
+      }
+    })
   }
 
   validatePayload (payload: ApproveCoreTransactionSignaturePayload): null | string {

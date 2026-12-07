@@ -1,12 +1,11 @@
+import { installWebLocks } from '../../../helpers/webLocks'
 import { ApproveCoreTransactionSignatureHandler } from '../../../../src/content-script/api/private/coreTransactionSignatures/approveCoreTransactionSignature'
 import { GetCoreTransactionSignatureHandler } from '../../../../src/content-script/api/private/coreTransactionSignatures/getCoreTransactionSignature'
 import { RejectCoreTransactionSignatureHandler } from '../../../../src/content-script/api/private/coreTransactionSignatures/rejectCoreTransactionSignature'
-import { RequestCoreTransactionSignatureHandler } from '../../../../src/content-script/api/public/requestCoreTransactionSignature'
 import { CoreTransactionSignaturesRepository } from '../../../../src/content-script/repository/CoreTransactionSignaturesRepository'
 import { MemoryStorageAdapter } from '../../../../src/content-script/storage/memoryStorageAdapter'
 import { CoreTransactionSignatureStatus } from '../../../../src/types/enums/CoreTransactionSignatureStatus'
 import { coreTransactionSignatureId } from '../../../../src/utils/coreTransactionSignature'
-import { MAX_SIGNED_CORE_TRANSACTION_HEX, MESSAGING_TIMEOUT } from '../../../../src/constants'
 
 const ORIGIN = 'https://swap.example.com'
 const HEX = '0100000001aa00'
@@ -42,23 +41,27 @@ describe('signing a website\'s Core transaction', () => {
     await new GetCoreTransactionSignatureHandler(repository, walletRepository, coreSpend)
       .handle(event('GET_CORE_TRANSACTION_SIGNATURE', payload))
 
+  let uninstallLocks: () => void
+  beforeAll(() => { uninstallLocks = installWebLocks() })
+  afterAll(() => { uninstallLocks() })
+
   beforeEach(async () => {
     jest.clearAllMocks()
 
     storage = new MemoryStorageAdapter()
     await storage.set('network', 'testnet')
     await storage.set('currentWalletId', 'wallet1')
-    // One module-level cache is shared by every MemoryStorageAdapter.
-    await storage.set('coreTransactionSignatures_testnet_wallet1', {})
 
+    // Created afresh each time: one module-level cache is shared by every
+    // MemoryStorageAdapter, and the id is the same in every test.
     repository = new CoreTransactionSignaturesRepository(storage)
-    id = coreTransactionSignatureId(ORIGIN, HEX)
-    await repository.create(id, ORIGIN, HEX)
+    id = (await repository.create(coreTransactionSignatureId(ORIGIN, HEX), ORIGIN, HEX)).id
 
     walletRepository = {
       getCurrent: jest.fn(async () => ({ walletId: 'wallet1', type: 'seedphrase', network: 'testnet' })),
       getCoreAccountXpub: jest.fn(async () => 'tpubAccountXpub')
     }
+    walletRepository.forScope = jest.fn(() => walletRepository)
     coreSpend = {
       inspectForeignTransaction: jest.fn(async () => ({ summary })),
       signForeignTransaction: jest.fn(async () => ({ hex: SIGNED_HEX, txid: TXID }))
@@ -148,6 +151,32 @@ describe('signing a website\'s Core transaction', () => {
     })
   })
 
+  it('persists in the original scope after a selection change during signing', async () => {
+    coreSpend.signForeignTransaction.mockImplementation(async () => {
+      await storage.set('currentWalletId', 'wallet2')
+      return { hex: SIGNED_HEX, txid: TXID }
+    })
+    await approve()
+    expect(walletRepository.forScope).toHaveBeenCalledWith({ network: 'testnet', walletId: 'wallet1' })
+    const original = repository.forScope({ network: 'testnet', walletId: 'wallet1' })
+    expect((await original.getById(id))?.signedHex).toBe(SIGNED_HEX)
+    expect(await repository.getById(id)).toBeNull()
+  })
+
+  it('cannot approve an expired request', async () => {
+    const now = Date.now()
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(now + 2 * 60 * 60 * 1000)
+    try {
+      await expect(approve()).rejects.toThrow('not found')
+      expect(coreSpend.signForeignTransaction).not.toHaveBeenCalled()
+    } finally { clock.mockRestore() }
+  })
+
+  it('serializes competing approvals so a request is signed only once', async () => {
+    const results = await Promise.allSettled([approve(), approve()])
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1)
+    expect(coreSpend.signForeignTransaction).toHaveBeenCalledTimes(1)
+  })
   describe('turning it down', () => {
     const reject = async (payload: any = { id }): Promise<any> =>
       await new RejectCoreTransactionSignatureHandler(repository)
@@ -165,81 +194,14 @@ describe('signing a website\'s Core transaction', () => {
 
       await expect(reject()).rejects.toThrow('is already rejected')
     })
+  })
 
-    it('opens a new attempt for the same hex without resetting the rejected attempt', async () => {
-      const handler = new RequestCoreTransactionSignatureHandler(repository)
-      const request = async (attemptId?: string, poll?: boolean): Promise<any> =>
-        await handler.handle(event('REQUEST_CORE_TRANSACTION_SIGNATURE', { hex: HEX, attemptId, poll }), { origin: ORIGIN, appConnect: null })
-
-      const first = await request('a'.repeat(32))
-      await reject({ id: first.request.id })
-
-      const retry = await request('b'.repeat(32))
-      expect(retry.request.id).not.toBe(first.request.id)
-      expect(retry.request.status).toBe(CoreTransactionSignatureStatus.pending)
-
-      await approve({ id: retry.request.id, password: 'test' })
-      expect((await request('a'.repeat(32), true)).request.status).toBe(CoreTransactionSignatureStatus.rejected)
-      expect((await request('b'.repeat(32), true)).request).toMatchObject({
-        id: retry.request.id,
-        status: CoreTransactionSignatureStatus.approved,
-        signedHex: SIGNED_HEX,
-        txid: TXID
-      })
-      expect((await request()).request.id).toBe(id)
-      await expect(request('c'.repeat(32), true)).rejects.toThrow('not found')
-    })
-
-    it('keeps a new attempt and a concurrent decision in the same wallet', async () => {
-      const handler = new RequestCoreTransactionSignatureHandler(new CoreTransactionSignaturesRepository(storage))
-      const [retry] = await Promise.all([
-        handler.handle(event('REQUEST_CORE_TRANSACTION_SIGNATURE', { hex: HEX, attemptId: 'b'.repeat(32) }), { origin: ORIGIN, appConnect: null }),
-        reject()
-      ])
-
-      expect((await repository.getById(id))?.status).toBe(CoreTransactionSignatureStatus.rejected)
-      expect((await repository.getById(retry.request.id))?.status).toBe(CoreTransactionSignatureStatus.pending)
-    })
-
-    it('counts signed bytes and evicts old results before hitting the request count limit', async () => {
-      const now = Date.now()
-      const largeHex = 'ab'.repeat(MAX_SIGNED_CORE_TRANSACTION_HEX / 2)
-      const clock = jest.spyOn(Date, 'now').mockReturnValue(now - MESSAGING_TIMEOUT - 1)
-
-      try {
-        for (let index = 0; index < 3; index++) {
-          const oldId = index.toString(16).repeat(64)
-          await repository.create(oldId, ORIGIN, largeHex)
-          await repository.approve(oldId, largeHex, TXID)
-        }
-        clock.mockReturnValue(now)
-
-        const nextId = 'f'.repeat(64)
-        await expect(repository.create(nextId, ORIGIN, largeHex)).resolves.toMatchObject({ id: nextId, status: 'pending' })
-        await expect(repository.getById('0'.repeat(64))).resolves.toBeNull()
-        await expect(repository.getById('2'.repeat(64))).resolves.toMatchObject({ status: 'approved' })
-        await expect(repository.getById(id)).resolves.toMatchObject({ status: 'pending' })
-      } finally {
-        clock.mockRestore()
-      }
-    })
-
-    it('allows pre-existing pending requests to be approved when their actual data fits', async () => {
-      const largeHex = 'ab'.repeat(MAX_SIGNED_CORE_TRANSACTION_HEX / 2)
-      const oldIds = ['1'.repeat(64), '2'.repeat(64), '3'.repeat(64)]
-      const pending = await repository.getById(id)
-      const requests = Object.fromEntries(oldIds.map(oldId => [oldId, {
-        ...pending,
-        id: oldId,
-        hex: largeHex,
-        createdAt: Date.now(),
-        resolvedAt: null
-      }]))
-      await storage.set('coreTransactionSignatures_testnet_wallet1', requests)
-
-      await expect(repository.approve(oldIds[0], largeHex, TXID)).resolves.toMatchObject({ status: 'approved' })
-      await expect(repository.getById(oldIds[1])).resolves.toMatchObject({ status: 'pending' })
-      await expect(repository.getById(oldIds[2])).resolves.toMatchObject({ status: 'pending' })
-    })
+  it('cannot both approve and reject one instance', async () => {
+    const results = await Promise.allSettled([
+      approve(), new RejectCoreTransactionSignatureHandler(repository).handle(event('REJECT', { id }))
+    ])
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1)
+    expect((await repository.getById(id))?.status).toBe('approved')
+    expect(coreSpend.signForeignTransaction).toHaveBeenCalledTimes(1)
   })
 })

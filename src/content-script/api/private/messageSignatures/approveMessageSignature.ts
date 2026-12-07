@@ -44,33 +44,40 @@ export class ApproveMessageSignatureHandler implements APIHandler {
   async handle (event: EventData): Promise<MessageSignature> {
     const payload: ApproveMessageSignaturePayload = event.payload
 
-    const request = await this.messageSignaturesRepository.getById(payload.id)
-
-    if (request == null) {
-      throw new Error(`Signature request ${payload.id} not found`)
-    }
-
-    if (request.status !== MessageSignatureStatus.pending) {
-      throw new Error(`Signature request ${payload.id} is already ${request.status}`)
-    }
-
     const wallet = await this.walletRepository.getCurrent()
 
     if (wallet == null) {
       throw new Error('No wallet is chosen')
     }
 
-    try {
-      const signature = await this.sign(wallet, payload.password, request.address, request.message)
+    // Request, key and stored answer all come from this one wallet, so a switch
+    // halfway cannot sign with one wallet and store the result under another.
+    const scope = { network: wallet.network, walletId: wallet.walletId }
+    const repository = this.messageSignaturesRepository.forScope(scope)
 
-      return await this.messageSignaturesRepository.approve(payload.id, signature)
-    } catch (e: any) {
-      // The page is waiting on this record; leaving it pending would hold the
-      // website until its own timeout with nothing to show the user.
-      await this.messageSignaturesRepository.resolve(payload.id, MessageSignatureStatus.error, e.message)
+    return await repository.withLock(payload.id, async () => {
+      const request = await repository.getById(payload.id)
 
-      throw e
-    }
+      if (request == null) {
+        throw new Error(`Signature request ${payload.id} not found`)
+      }
+
+      if (request.status !== MessageSignatureStatus.pending) {
+        throw new Error(`Signature request ${payload.id} is already ${request.status}`)
+      }
+
+      try {
+        const signature = await this.sign(wallet, payload.password, request.address, request.message, this.walletRepository.forScope(scope))
+
+        return await repository.approve(payload.id, signature)
+      } catch (e: any) {
+        // The page is waiting on this record; leaving it pending would hold the
+        // website until its own timeout with nothing to show the user.
+        await repository.resolve(payload.id, MessageSignatureStatus.error, e.message)
+
+        throw e
+      }
+    })
   }
 
   /**
@@ -82,13 +89,13 @@ export class ApproveMessageSignatureHandler implements APIHandler {
    * refuses anything else, which is what keeps a website from having the wallet
    * sign as an address it does not hold.
    */
-  private async sign (wallet: Wallet, password: string, address: string, message: string): Promise<string> {
+  private async sign (wallet: Wallet, password: string, address: string, message: string, walletRepository: WalletRepository): Promise<string> {
     if (wallet.type !== WalletType.seedphrase) {
       throw new Error('Signing with a Core address is only supported for a seedphrase wallet')
     }
 
     const account = 0
-    const xpub = await this.walletRepository.getCoreAccountXpub(account)
+    const xpub = await walletRepository.getCoreAccountXpub(account)
 
     if (xpub == null) {
       throw new Error('Core xpub is not initialized. Call INIT_ACCOUNT_XPUBS with the wallet password after unlocking')
@@ -97,7 +104,12 @@ export class ApproveMessageSignatureHandler implements APIHandler {
     const { nextUnused } = await this.coreExplorer.getXpubSummary(xpub, wallet.network)
     const privateKeyWASM = await deriveCoreAddressPrivateKey(wallet, password, xpub, address, nextUnused, this.sdk, account)
 
-    return base64.encode(signMessage(message, PrivateKey.fromBytes(privateKeyWASM.bytes(), wallet.network)))
+    const privateKey = PrivateKey.fromBytes(privateKeyWASM.bytes(), wallet.network)
+    if (privateKey.getAddress() !== address) {
+      throw new Error(`Derived key does not match Core address ${address}: the stored xpub and the wallet seed disagree`)
+    }
+
+    return base64.encode(signMessage(message, privateKey))
   }
 
   validatePayload (payload: ApproveMessageSignaturePayload): null | string {

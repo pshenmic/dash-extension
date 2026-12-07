@@ -24,10 +24,4 @@ export class MemoryStorageAdapter implements StorageAdapter {
   remove = async (key: string): Promise<void> => {
     cache[key] = undefined
   }
-
-  replaceIfUnchanged = async (key: string, expected: object | null, value: object): Promise<boolean> => {
-    if (JSON.stringify(cache[key] ?? null) !== JSON.stringify(expected)) return false
-    cache[key] = value
-    return true
-  }
 }

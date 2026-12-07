@@ -1,4 +1,4 @@
-import { Script, Transaction } from 'dash-core-sdk'
+import { PrivateKey, Script, Transaction } from 'dash-core-sdk'
 import { CoreSpendService } from '../../../src/content-script/services/CoreSpendService'
 import { buildCoreTransfer } from '../../../src/utils/coreTransfer'
 import { CoreWalletUtxo } from '../../../src/content-script/services/CoreExplorerService'
@@ -119,4 +119,58 @@ describe('reading a transaction built elsewhere', () => {
     await expect(service.inspectForeignTransaction(wallet, 'tpubAccountXpub', empty.hex()))
       .rejects.toThrow('spends nothing')
   })
+
+  it('signs the inspected bytes without changing outputs or broadcasting', async () => {
+    const key = PrivateKey.fromBytes(new Uint8Array(32).fill(7), 'testnet')
+    const address = key.getAddress()
+    const input = utxo(address, 100000n)
+    coreUtxos.spendable.mockResolvedValue({ utxos: [input], owned: new Map([[address, entry(address, 0, CoreAddressChain.receiving)]]) })
+    const { deriveCoreAddressKeyAtIndex } = jest.requireMock('../../../src/utils/coreAddresses')
+    deriveCoreAddressKeyAtIndex.mockResolvedValue(key)
+    const coreSDK = { broadcastTransaction: jest.fn() }
+    service = new CoreSpendService({} as any, coreSDK as any, coreUtxos)
+    const hex = transferHex([input])
+    const original = Transaction.fromHex(hex)
+    const signed = await service.signForeignTransaction(wallet, 'password', hex, 'tpub')
+    const decoded = Transaction.fromHex(signed.hex)
+    expect(decoded.outputs.map(output => output.bytes())).toEqual(original.outputs.map(output => output.bytes()))
+    expect(decoded.inputs[0].getTxIdHex()).toBe(input.txid)
+    expect(decoded.inputs[0].scriptSig.bytes().length).toBeGreaterThan(25)
+    expect(signed.txid).toBe(decoded.hash())
+    expect(coreSDK.broadcastTransaction).not.toHaveBeenCalled()
+  })
+  it('refuses duplicate outpoints in both inspection and signing', async () => {
+    const hex = transferHex([ourUtxo, ourUtxo])
+    expect(Transaction.fromHex(hex).inputs).toHaveLength(2)
+    await expect(service.inspectForeignTransaction(wallet, 'tpub', hex)).rejects.toThrow('Duplicate transaction input')
+    await expect(service.signForeignTransaction(wallet, 'password', hex, 'tpub')).rejects.toThrow('Duplicate transaction input')
+  })
+
+  it('refuses a transaction with no outputs', async () => {
+    const transaction = Transaction.fromHex(transferHex())
+    transaction.outputs = []
+    await expect(service.inspectForeignTransaction(wallet, 'tpub', transaction.hex())).rejects.toThrow('no outputs')
+  })
+
+  it('refuses malformed and trailing bytes', async () => {
+    await expect(service.inspectForeignTransaction(wallet, 'tpub', 'xyz')).rejects.toThrow('Invalid transaction hex')
+    await expect(service.inspectForeignTransaction(wallet, 'tpub', transferHex() + '00')).rejects.toThrow()
+  })
+
+  it('preserves the amount of an output with no standard address', async () => {
+    const transaction = Transaction.fromHex(transferHex())
+    transaction.outputs[0].script = Script.fromBytes(new Uint8Array([0x6a]))
+    const { summary } = await service.inspectForeignTransaction(wallet, 'tpub', transaction.hex())
+    expect(summary.recipients[0]).toEqual({ address: null, amountDuffs: '60000', ours: false })
+    expect(summary.feeDuffs).toBe('226')
+  })
 })
+
+// Derivation is supplied by the wallet; transaction serialization and signing
+// remain real SDK operations in this regression.
+jest.mock('../../../src/utils', () => ({
+  ...jest.requireActual('../../../src/utils'), deriveWalletHdKey: jest.fn(() => 'hdKey')
+}))
+jest.mock('../../../src/utils/coreAddresses', () => ({
+  ...jest.requireActual('../../../src/utils/coreAddresses'), deriveCoreAddressKeyAtIndex: jest.fn()
+}))

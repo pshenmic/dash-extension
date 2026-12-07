@@ -243,19 +243,38 @@ export class CoreSpendService {
     owned: Map<string, CoreAddressEntry>
     inputs: CoreWalletUtxo[]
   }> {
+    if (!/^(?:[0-9a-f]{2})+$/i.test(hex)) {
+      throw new Error('Invalid transaction hex')
+    }
     const transaction = Transaction.fromHex(hex)
+    if (transaction.type !== 0 || transaction.extraPayload != null) {
+      throw new Error('Only standard Core transactions can be signed')
+    }
+    if (bytesToHex(transaction.bytes()) !== hex.toLowerCase()) {
+      throw new Error('Transaction contains unsupported or trailing bytes')
+    }
 
     if (transaction.inputs.length === 0) {
       throw new Error('The transaction spends nothing')
+    }
+
+    if (transaction.outputs.length === 0) {
+      throw new Error('The transaction has no outputs')
     }
 
     const { utxos, owned } = await this.coreUtxos.spendable(wallet, xpub, account)
     const byOutpoint = new Map(utxos.map(utxo => [`${utxo.txid}:${utxo.vout}`, utxo]))
 
     const inputs: CoreWalletUtxo[] = []
+    const seenOutpoints = new Set<string>()
 
     for (const input of transaction.inputs) {
-      const utxo = byOutpoint.get(`${input.getTxIdHex()}:${input.vOut}`)
+      const outpoint = `${input.getTxIdHex()}:${input.vOut}`
+      if (seenOutpoints.has(outpoint)) {
+        throw new Error(`Duplicate transaction input: ${outpoint}`)
+      }
+      seenOutpoints.add(outpoint)
+      const utxo = byOutpoint.get(outpoint)
 
       if (utxo == null) {
         throw new Error(`Input ${input.getTxIdHex()}:${input.vOut} is not an unspent output of this wallet`)

@@ -1,11 +1,10 @@
 import React, { useState, useEffect } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { Text, Button, WebIcon } from 'dash-ui-kit/react'
-import { useExtensionAPI, useAsyncState, useWebsiteCoreAddresses } from '../../../hooks'
+import { useExtensionAPI, useAsyncState } from '../../../hooks'
 import { ConfirmDialog } from '../../controls'
 import { Banner } from '../../cards'
 import { ConnectedWebsiteItem } from '../../websites/ConnectedWebsiteItem'
-import { WebsiteAddressLoadError } from '../../websites/WebsiteAddressLoadError'
 import type { SettingsScreenProps } from '../types'
 import type { AppConnect } from '../../../../types'
 import { AppConnectStatus } from '../../../../types/enums/AppConnectStatus'
@@ -46,7 +45,6 @@ function ConnectedWebsites (): React.JSX.Element {
   const { availableIdentities } = useOutletContext<OutletContext>()
   const walletIdentities = availableIdentities.map(identity => identity.identifier)
   const websites = connectedWebsites.data ?? []
-  const [addresses, reloadAddresses] = useWebsiteCoreAddresses(websites.length > 0)
   const busy = operation != null
 
   useEffect(() => {
@@ -73,18 +71,14 @@ function ConnectedWebsites (): React.JSX.Element {
     })
   }
 
-  const handlePermissionChange = async (websiteId: string, type: 'identities' | 'addresses', values: string[]): Promise<void> => {
+  const handlePermissionChange = async (websiteId: string, identities: string[]): Promise<void> => {
     if (busy) return
     setOperation({ type: 'saving', websiteId })
     setErrorMessage(null)
 
     try {
-      if (type === 'identities') {
-        await extensionAPI.setAppConnectIdentities(websiteId, values)
-      } else {
-        await extensionAPI.setAppConnectAddresses(websiteId, values)
-      }
-      setConnectedWebsites(websites.map(website => website.id === websiteId ? { ...website, [type]: values } : website))
+      await extensionAPI.setAppConnectIdentities(websiteId, identities)
+      setConnectedWebsites(websites.map(website => website.id === websiteId ? { ...website, identities } : website))
     } catch (error) {
       console.warn('Failed to update website permissions:', error)
       setErrorMessage('Could not save website permissions. Try again.')
@@ -121,16 +115,12 @@ function ConnectedWebsites (): React.JSX.Element {
   return (
     <div className='flex flex-col gap-4 min-h-full'>
       <Text size='xs' weight='medium' dim>
-        Manage the identities and L1 addresses you share with each website.
+        Manage the identities you share with each website.
       </Text>
 
       <div className='flex flex-col gap-2.5'>
         {connectedWebsites.loading && <Text size='sm' dim>Loading websites...</Text>}
         {connectedWebsites.data != null && websites.length === 0 && <EmptyListMessage />}
-        {websites.length > 0 && addresses.loading && <Text size='xs' dim>Loading L1 addresses...</Text>}
-        {websites.length > 0 && addresses.error != null && (
-          <WebsiteAddressLoadError onRetry={reloadAddresses} disabled={busy} />
-        )}
         {(errorMessage != null || connectedWebsites.error != null) && (
           <Banner variant='error' message={errorMessage ?? connectedWebsites.error ?? ''} />
         )}
@@ -139,12 +129,11 @@ function ConnectedWebsites (): React.JSX.Element {
             key={website.id}
             website={website}
             walletIdentities={walletIdentities}
-            walletAddresses={addresses.data?.receiving ?? null}
             isDisconnecting={operation?.type === 'disconnecting' && (operation.websiteId == null || operation.websiteId === website.id)}
             isSaving={operation?.type === 'saving' && operation.websiteId === website.id}
             disabled={busy}
             onDisconnect={showDisconnectDialog}
-            onPermissionChange={(websiteId, type, values) => { void handlePermissionChange(websiteId, type, values) }}
+            onPermissionChange={(websiteId, identities) => { void handlePermissionChange(websiteId, identities) }}
           />
         ))}
       </div>

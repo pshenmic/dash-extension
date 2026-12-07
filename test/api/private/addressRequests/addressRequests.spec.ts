@@ -1,3 +1,4 @@
+import { installWebLocks } from '../../../helpers/webLocks'
 import { GetAddressRequestHandler } from '../../../../src/content-script/api/private/addressRequests/getAddressRequest'
 import {
   ApproveAddressRequestHandler
@@ -44,13 +45,16 @@ describe('an address a website asked the user for', () => {
     context: 'dash-extension', id: 'id', type: 'request', method: 'TEST', payload
   })
 
+  // What the public handler does: find the request this ask made, or make it.
   const queue = async (type: AddressRequestType): Promise<string> => {
     const id = addressRequestId(ORIGIN, type)
 
-    await repository.create(id, ORIGIN, type)
-
-    return id
+    return (await repository.getById(id) ?? await repository.create(id, ORIGIN, type)).id
   }
+
+  let uninstallLocks: () => void
+  beforeAll(() => { uninstallLocks = installWebLocks() })
+  afterAll(() => { uninstallLocks() })
 
   beforeEach(async () => {
     jest.clearAllMocks()
@@ -61,7 +65,9 @@ describe('an address a website asked the user for', () => {
     await storage.set('currentWalletId', 'wallet1')
     // The in-memory adapter keeps one cache for every instance, so a record
     // left by the previous test would be found by this one.
-    await storage.remove('addressRequests_testnet_wallet1')
+    for (const type of Object.values(AddressRequestType)) {
+      await storage.remove(`addressRequest_testnet_wallet1_${addressRequestId(ORIGIN, type)}`)
+    }
 
     repository = new AddressRequestsRepository(storage)
 
@@ -69,6 +75,8 @@ describe('an address a website asked the user for', () => {
       getCurrent: jest.fn(async () => ({ walletId: 'wallet1', type: 'seedphrase', network: 'testnet' })),
       getCoreAccountXpub: jest.fn(async () => XPUB)
     }
+
+    walletRepository.forScope = jest.fn(() => walletRepository)
 
     coreExplorer = {
       getXpubSummary: jest.fn(async () => ({ nextUnused: { receiving: 3, change: 1 } }))
@@ -219,5 +227,73 @@ describe('an address a website asked the user for', () => {
     it('does not answer for a request it has never seen', async () => {
       await expect(get.handle(event({ id: 'nope' }))).rejects.toThrow('Address request nope not found')
     })
+  })
+  it('pins candidates and persistence when the selection changes during the explorer call', async () => {
+    const id = await queue(AddressRequestType.receive)
+    coreExplorer.getXpubSummary.mockImplementation(async () => {
+      await storage.set('currentWalletId', 'wallet2')
+      await storage.set('network', 'mainnet')
+      return { nextUnused: { receiving: 3, change: 1 } }
+    })
+    const result = await approve.handle(event({ id, addresses: [FRESH] }))
+    expect(walletRepository.forScope).toHaveBeenCalledWith({ network: 'testnet', walletId: 'wallet1' })
+    expect((await repository.forScope({ network: 'testnet', walletId: 'wallet1' }).getById(id))?.addresses).toEqual([FRESH])
+    expect(await repository.getById(id)).toBeNull()
+    expect(Object.keys(result).sort()).toEqual(['addresses', 'error', 'id', 'origin', 'status', 'type'])
+  })
+
+  it('cannot approve an expired request', async () => {
+    const id = await queue(AddressRequestType.receive)
+    const now = Date.now()
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(now + 2 * 60 * 60 * 1000)
+    try {
+      await expect(approve.handle(event({ id, addresses: [FRESH] }))).rejects.toThrow('not found')
+      expect(coreExplorer.getXpubSummary).not.toHaveBeenCalled()
+    } finally { clock.mockRestore() }
+  })
+
+  it('keeps a resolved answer for three minutes, then expires it', async () => {
+    const id = await queue(AddressRequestType.receive)
+    await approve.handle(event({ id, addresses: [FRESH] }))
+    const now = Date.now()
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(now + 2 * 60 * 1000)
+    try {
+      expect((await repository.getById(id))?.addresses).toEqual([FRESH])
+      clock.mockReturnValue(now + 4 * 60 * 1000)
+      expect(await repository.getById(id)).toBeNull()
+    } finally { clock.mockRestore() }
+  })
+
+  it('serializes competing approvals and rechecks candidates only once', async () => {
+    const id = await queue(AddressRequestType.receive)
+    const results = await Promise.allSettled([
+      approve.handle(event({ id, addresses: [FRESH] })), approve.handle(event({ id, addresses: [FRESH] }))
+    ])
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1)
+    expect(coreExplorer.getXpubSummary).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses a funded address that disappears after the preview', async () => {
+    const id = await queue(AddressRequestType.send)
+    await get.handle(event({ id }))
+    coreUtxos.fundedAddresses.mockResolvedValueOnce([])
+    await expect(approve.handle(event({ id, addresses: ['yRich'] }))).rejects.toThrow('not one this wallet offers')
+    expect((await repository.getById(id))?.addresses).toBeNull()
+  })
+
+  it('refuses a receive address that is no longer next-unused', async () => {
+    const id = await queue(AddressRequestType.receive)
+    await get.handle(event({ id }))
+    deriveMock.mockReturnValueOnce([{ address: 'newReceiveAddress', index: 4, chain: CoreAddressChain.receiving, derivationPath: 'new' }])
+    await expect(approve.handle(event({ id, addresses: [FRESH] }))).rejects.toThrow('not one this wallet offers')
+  })
+
+  it('cannot both approve and reject one instance', async () => {
+    const id = await queue(AddressRequestType.receive)
+    const results = await Promise.allSettled([
+      approve.handle(event({ id, addresses: [FRESH] })), reject.handle(event({ id }))
+    ])
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1)
+    expect((await repository.getById(id))?.status).toBe('approved')
   })
 })

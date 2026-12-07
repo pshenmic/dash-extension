@@ -1,100 +1,64 @@
-import { PlatformAddressWASM } from 'pshenmic-dpp'
-// Orchard moved out of pshenmic-dpp when the shielded prover was split off.
-import { OrchardAddressWASM } from 'dash-platform-shielded'
+import { base58 } from '@scure/base'
+import hash from 'hash.js'
 import { NetworkType } from '../types/NetworkType'
-import { PaymentAddressType } from '../types/PaymentRequest'
-import { coreAddressToScript } from './index'
-
-export interface PaymentAddress {
-  type: PaymentAddressType
-  // Canonical form: bech32m addresses lower-cased, a Core address as given.
-  address: string
-}
+import { CORE_ADDRESS_VERSIONS } from '../constants'
 
 const OTHER_NETWORK: Record<NetworkType, NetworkType> = {
   testnet: 'mainnet',
   mainnet: 'testnet'
 }
 
-const LABELS: Record<PaymentAddressType, string> = {
-  core: 'Core',
-  platform: 'Platform',
-  orchard: 'Orchard'
-}
+/**
+ * Whether a string is a Core base58check address of `network`: the checksum and
+ * the version byte both have to match.
+ *
+ * Decoded here rather than through `coreAddressToScript`, which answers with a
+ * `CoreScriptWASM`: this module is imported by the public payment handler, which
+ * runs in the content script, and that scope must load no WebAssembly - it
+ * shares a document with the website, which is never `crossOriginIsolated`.
+ */
+export const isCoreAddressOf = (address: string, network: NetworkType): boolean => {
+  let decoded: Uint8Array
 
-const isCoreAddressOf = (address: string, network: NetworkType): boolean => {
   try {
-    coreAddressToScript(address, network)
-
-    return true
+    decoded = base58.decode(address)
   } catch {
     return false
   }
-}
 
-// Both bech32m parsers check the checksum and the payload length, but accept
-// either network's prefix. Encoding the parsed address for a network and
-// comparing tells which one it belongs to.
-const bech32mNetwork = (address: string, encode: (network: NetworkType) => string): NetworkType | null => {
-  const lowered = address.toLowerCase()
+  if (decoded.length !== 25) {
+    return false
+  }
 
-  for (const network of ['testnet', 'mainnet'] as NetworkType[]) {
-    if (encode(network) === lowered) {
-      return network
+  const payload = decoded.slice(0, 21)
+  const checksum = decoded.slice(21)
+  const digest = hash.sha256().update(hash.sha256().update(payload).digest()).digest()
+
+  for (let i = 0; i < 4; i++) {
+    if (digest[i] !== checksum[i]) {
+      return false
     }
   }
 
-  return null
-}
+  const versions = CORE_ADDRESS_VERSIONS[network]
 
-const parseBech32m = (address: string): { type: PaymentAddressType, encode: (network: NetworkType) => string } | null => {
-  try {
-    const platformAddress = PlatformAddressWASM.fromBech32m(address)
-
-    return { type: 'platform', encode: network => platformAddress.toBech32m(network) }
-  } catch {}
-
-  try {
-    const orchardAddress = OrchardAddressWASM.fromBech32m(address)
-
-    return { type: 'orchard', encode: network => orchardAddress.toBech32m(network) }
-  } catch {}
-
-  return null
+  return decoded[0] === versions.pubKeyHash || decoded[0] === versions.scriptHash
 }
 
 /**
- * Parses a payment recipient in full: a Core base58check address with its
- * checksum and version byte, or a Platform or Orchard bech32m address with its
- * checksum, length and network prefix. Throws, naming what is wrong, for
- * anything that is not an address of `network` - including a valid address of
- * the other network, which would otherwise be paid on a chain it does not
+ * Why `address` cannot be paid on `network`, or null when it can: it has to be
+ * a Core address of that network. A valid Core address of the other network is
+ * refused by name, since it would otherwise be paid on a chain it does not
  * belong to.
  */
-export const parsePaymentAddress = (address: string, network: NetworkType): PaymentAddress => {
+export const validatePaymentAddress = (address: string, network: NetworkType): string | null => {
   if (isCoreAddressOf(address, network)) {
-    return { type: 'core', address }
+    return null
   }
 
   if (isCoreAddressOf(address, OTHER_NETWORK[network])) {
-    throw new Error(`${address} is a ${OTHER_NETWORK[network]} Core address, but the wallet is on ${network}`)
+    return `${address} is a ${OTHER_NETWORK[network]} Core address, but the wallet is on ${network}`
   }
 
-  const parsed = parseBech32m(address)
-
-  if (parsed == null) {
-    throw new Error(`${address} is not a valid Core, Platform or Orchard address`)
-  }
-
-  const addressNetwork = bech32mNetwork(address, parsed.encode)
-
-  if (addressNetwork == null) {
-    throw new Error(`${address} is not a valid ${LABELS[parsed.type]} address`)
-  }
-
-  if (addressNetwork !== network) {
-    throw new Error(`${address} is a ${addressNetwork} ${LABELS[parsed.type]} address, but the wallet is on ${network}`)
-  }
-
-  return { type: parsed.type, address: parsed.encode(network) }
+  return `${address} is not a ${network} Core address`
 }

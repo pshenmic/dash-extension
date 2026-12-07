@@ -1,6 +1,5 @@
 import React, { useState } from 'react'
 import { Button, Text, WebIcon } from 'dash-ui-kit/react'
-import { WebsitePermissionButton } from './WebsitePermissionButton'
 import { WebsitePermissionSelectors, type WebsitePermission } from './WebsitePermissionSelector'
 import { getFaviconUrl } from '../../../utils'
 import type { AppConnect } from '../../../types'
@@ -8,12 +7,11 @@ import type { AppConnect } from '../../../types'
 interface ConnectedWebsiteItemProps {
   website: AppConnect
   walletIdentities: string[]
-  walletAddresses: string[] | null
   isDisconnecting: boolean
   isSaving: boolean
   disabled: boolean
   onDisconnect: (websiteId: string) => void
-  onPermissionChange: (websiteId: string, type: 'identities' | 'addresses', values: string[]) => void
+  onPermissionChange: (websiteId: string, identities: string[]) => void
 }
 
 const hostOf = (url: string): string => {
@@ -27,7 +25,6 @@ const hostOf = (url: string): string => {
 export const ConnectedWebsiteItem: React.FC<ConnectedWebsiteItemProps> = ({
   website,
   walletIdentities,
-  walletAddresses,
   isDisconnecting,
   isSaving,
   disabled,
@@ -35,8 +32,6 @@ export const ConnectedWebsiteItem: React.FC<ConnectedWebsiteItemProps> = ({
   onPermissionChange
 }) => {
   const [faviconFailed, setFaviconFailed] = useState(false)
-  const grantedAddresses = website.addresses ?? []
-  const hasUnavailableAddresses = grantedAddresses.some(address => walletAddresses?.includes(address) !== true)
   const permissions: WebsitePermission[] = []
 
   if (walletIdentities.length > 0) {
@@ -44,15 +39,7 @@ export const ConnectedWebsiteItem: React.FC<ConnectedWebsiteItemProps> = ({
       type: 'identities',
       options: walletIdentities,
       selected: website.identities,
-      onChange: values => onPermissionChange(website.id, 'identities', values)
-    })
-  }
-  if (walletAddresses != null && walletAddresses.length > 0) {
-    permissions.push({
-      type: 'addresses',
-      options: walletAddresses,
-      selected: grantedAddresses,
-      onChange: values => onPermissionChange(website.id, 'addresses', values)
+      onChange: values => onPermissionChange(website.id, values)
     })
   }
 
@@ -82,15 +69,6 @@ export const ConnectedWebsiteItem: React.FC<ConnectedWebsiteItemProps> = ({
       <div className='flex flex-col gap-2'>
         {walletIdentities.length === 0 && <Text size='xs' dim>This wallet has no identities yet</Text>}
         {permissions.length > 0 && <WebsitePermissionSelectors permissions={permissions} disabled={disabled} />}
-        {hasUnavailableAddresses && (
-          <div className='flex flex-wrap items-center gap-2'>
-            <Text size='xs' dim>{grantedAddresses.length} L1 address{grantedAddresses.length === 1 ? '' : 'es'} shared</Text>
-            <WebsitePermissionButton variant='action' disabled={disabled} onClick={() => onPermissionChange(website.id, 'addresses', [])}>
-              <Text size='sm' weight='medium' className='!text-brand-dark'>Revoke L1 access</Text>
-            </WebsitePermissionButton>
-          </div>
-        )}
-        {walletAddresses?.length === 0 && !hasUnavailableAddresses && <Text size='xs' dim>This wallet has no L1 addresses available</Text>}
         {isSaving && <Text size='xs' dim role='status'>Saving permissions...</Text>}
       </div>
     </div>

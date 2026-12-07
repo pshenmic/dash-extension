@@ -84,11 +84,10 @@ export const CORE_DUST_THRESHOLD = 546n
 // How long a request waits for the user. After that the website stops waiting
 // and the backend refuses to confirm it.
 export const PAYMENT_REQUEST_TTL_MS = 10 * 60 * 1000
-// How long the website waits for a confirmed payment to finish. Sized for the
-// slowest route: a chain through an asset lock, or a shielded proof.
+// How long the website waits for a payment the user confirmed to be sent.
 export const PAYMENT_PROCESSING_TIMEOUT_MS = BLOCKCHAIN_MESSAGING_TIMEOUT
 export const PAYMENT_POLL_INTERVAL_MS = 500
-// Core's MAX_MONEY: no amount above it is a valid payment on any layer.
+// Core's MAX_MONEY: no amount above it is a valid payment.
 export const MAX_PAYMENT_DUFFS = 21_000_000n * 100_000_000n
 // dashscan takes the address list in the query string; chunk it so a wallet with
 // many used addresses cannot blow the URL length limit.
@@ -217,14 +216,9 @@ export const MAX_STORED_STATE_TRANSITIONS = 200
 // filling the wallet's storage rather than an honest transaction.
 export const MAX_SIGNED_CORE_TRANSACTION_HEX = 200 * 1024
 
-export const MAX_STORED_CORE_TRANSACTION_SIGNATURES = 50
-export const MAX_STORED_CORE_TRANSACTION_SIGNATURE_BYTES = 2 * 1024 * 1024
-
 // A signed message is something a person reads before approving, so it is
 // bounded by what a human will actually read rather than by storage.
 export const MAX_SIGNED_MESSAGE_LENGTH = 4096
-
-export const MAX_STORED_MESSAGE_SIGNATURES = 50
 
 // ── Auto-lock ────────────────────────────────────────────────────────────────
 // Idle time after which the UI asks for the password again.
@@ -243,5 +237,3 @@ export const ADDRESS_REQUEST_PENDING_TTL_MS = 60 * 60 * 1000
 // and the next ask is a new question - the wallet's receive address may have
 // moved on, and the user agreed to that disclosure, not to every later one.
 export const ADDRESS_REQUEST_RESOLVED_TTL_MS = MESSAGING_TIMEOUT
-// Requests kept per wallet, so a page in a loop cannot fill the store.
-export const MAX_STORED_ADDRESS_REQUESTS = 50

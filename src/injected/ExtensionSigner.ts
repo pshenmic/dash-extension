@@ -9,10 +9,10 @@ import {
 import { ConnectAppResponse } from '../types/messages/response/ConnectAppResponse'
 import { WalletInfo } from '../types/WalletInfo'
 import { SignedStateTransitionData } from '../types/SignedStateTransitionData'
-import { AddressRequestType } from '../types/enums/AddressRequestType'
+import { CoreBalance } from '../types/CoreBalance'
 import { SignedCoreTransaction } from '../types/SignedCoreTransaction'
 import { MessageSignatureResult } from '../types/MessageSignatureResult'
-import { WalletBalance } from '../types/WalletBalance'
+import { AddressRequestType } from '../types/enums/AddressRequestType'
 
 export class ExtensionSigner {
   publicAPIClient: PublicAPIClient
@@ -57,71 +57,17 @@ export class ExtensionSigner {
       throw new Error('App connection was rejected')
     }
 
-    return { currentIdentity: response.currentIdentity, identities: response.identities, addresses: response.addresses }
+    return { currentIdentity: response.currentIdentity, identities: response.identities }
   }
 
   /**
-   * How much the wallet holds on L1, in duffs. Needs an approved connection:
-   * an origin the user has not connected is refused like any other method.
+   * How much the wallet holds on Core, in duffs. Named after the layer because
+   * the wallet also holds credits on Platform and notes in its shielded pool,
+   * and those are read by their own methods. Needs an approved connection: an
+   * origin the user has not connected is refused like any other method.
    */
-  async getBalance (): Promise<WalletBalance> {
-    const { balance, network } = await this.publicAPIClient.getWalletBalance()
-
-    return { balance, network }
-  }
-
-  /**
-   * Asks the user to sign a message with the key of one of the wallet's Core
-   * addresses. Opens the approval popup and polls until they decide, the same
-   * way connecting does.
-   *
-   * The signature is the Dash standard message format - what `signmessage`
-   * produces - so `verifymessage` and every library that speaks it check it as
-   * is, against the message exactly as it was sent.
-   */
-  async signMessage (message: string, address: string): Promise<MessageSignatureResult> {
-    let response = await this.publicAPIClient.requestMessageSignature(message, address)
-
-    let popupRef: Window | null = null
-    if (response.request.status === 'pending') {
-      popupRef = popupWindow(response.redirectUrl, 'signMessage', window, 430, 600)
-    }
-
-    const startTimestamp = new Date()
-
-    while (response.request.status === 'pending') {
-      await wait(500)
-
-      if (new Date().getTime() - startTimestamp.getTime() > MESSAGING_TIMEOUT) {
-        throw new Error('Failed to receive message signature due timeout')
-      }
-
-      response = await this.publicAPIClient.requestMessageSignature(message, address)
-
-      // A poll started before the popup closed can still report pending after approval.
-      if (response.request.status === 'pending' && popupRef?.closed === true) {
-        response = await this.publicAPIClient.requestMessageSignature(message, address)
-        if (response.request.status === 'pending') {
-          throw new Error('Message signing was rejected')
-        }
-      }
-    }
-
-    if (response.request.status === 'rejected') {
-      throw new Error('Message signing was rejected')
-    }
-
-    if (response.request.status === 'error') {
-      throw new Error(response.request.error ?? 'Internal error during signing the message')
-    }
-
-    const { signature } = response.request
-
-    if (signature == null) {
-      throw new Error('The extension approved the signature but did not report it')
-    }
-
-    return { signature, address }
+  async getCoreBalance (): Promise<CoreBalance> {
+    return await this.publicAPIClient.getCoreBalance()
   }
 
   /**
@@ -137,7 +83,7 @@ export class ExtensionSigner {
    */
   async signCoreTransaction (hex: string): Promise<SignedCoreTransaction> {
     const attemptId = bytesToHex(crypto.getRandomValues(new Uint8Array(16)))
-    let response = await this.publicAPIClient.requestCoreTransactionSignature(hex, attemptId)
+    let response = await this.publicAPIClient.signCoreTransaction(hex, attemptId)
 
     let popupRef: Window | null = null
     if (response.request.status === 'pending') {
@@ -153,7 +99,7 @@ export class ExtensionSigner {
         throw new Error('Failed to receive the transaction signature due timeout')
       }
 
-      response = await this.publicAPIClient.requestCoreTransactionSignature(hex, attemptId, true)
+      response = await this.publicAPIClient.signCoreTransaction(hex, attemptId, true)
 
       // Checked after the poll so an approval that landed in the same tick
       // resolves through the normal path first.
@@ -180,6 +126,58 @@ export class ExtensionSigner {
   }
 
   /**
+   * Asks the user to sign a message with the key of one of the wallet's Core
+   * addresses. Opens the approval popup and polls until they decide, the same
+   * way connecting does.
+   *
+   * The signature is the Dash standard message format - what `signmessage`
+   * produces - so `verifymessage` and every library that speaks it check it as
+   * is, against the message exactly as it was sent.
+   */
+  async signMessage (message: string, address: string): Promise<MessageSignatureResult> {
+    let response = await this.publicAPIClient.signMessage(message, address)
+
+    let popupRef: Window | null = null
+    if (response.request.status === 'pending') {
+      popupRef = popupWindow(response.redirectUrl, 'signMessage', window, 430, 600)
+    }
+
+    const startTimestamp = new Date()
+
+    while (response.request.status === 'pending') {
+      await wait(500)
+
+      if (new Date().getTime() - startTimestamp.getTime() > MESSAGING_TIMEOUT) {
+        throw new Error('Failed to receive message signature due timeout')
+      }
+
+      response = await this.publicAPIClient.signMessage(message, address)
+
+      // The poll started before the popup closed can still report pending after approval.
+      if (response.request.status === 'pending' && popupRef?.closed === true) {
+        response = await this.publicAPIClient.signMessage(message, address)
+        if (response.request.status === 'pending') throw new Error('Message signing was rejected')
+      }
+    }
+
+    if (response.request.status === 'rejected') {
+      throw new Error('Message signing was rejected')
+    }
+
+    if (response.request.status === 'error') {
+      throw new Error(response.request.error ?? 'Internal error during signing the message')
+    }
+
+    const { signature } = response.request
+
+    if (signature == null) {
+      throw new Error('The extension approved the signature but did not report it')
+    }
+
+    return { signature, address }
+  }
+
+  /**
    * Asks the user for an address of their wallet. Opens the approval window and
    * polls until they decide, the same way connecting does.
    *
@@ -189,7 +187,7 @@ export class ExtensionSigner {
    * balances themselves stay in the wallet. The website reads the outputs of
    * those addresses from a block explorer, the same way a Bitcoin site works
    * with a PSBT, and either builds a transaction for `signCoreTransaction` or
-   * asks the wallet to pay with `requestSendPayment`.
+   * asks the wallet to pay with `requestTransfer`.
    */
   async requestAddress (type: AddressRequestType): Promise<string[]> {
     let response = await this.publicAPIClient.requestAddress(type)

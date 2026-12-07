@@ -58,7 +58,7 @@ function AppConnectForm ({ appConnect }: { appConnect: AppConnect }): React.JSX.
       websiteHero
       origin={appConnect.url}
       approve={async () => {
-        await api.approveAppConnect(appConnect.id, identities, [])
+        await api.approveAppConnect(appConnect.id, identities)
         window.close()
       }}
       approveLabel='Connect'

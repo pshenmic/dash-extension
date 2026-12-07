@@ -17,17 +17,19 @@ export class RejectMessageSignatureHandler implements APIHandler {
   async handle (event: EventData): Promise<MessageSignature> {
     const payload: RejectMessageSignaturePayload = event.payload
 
-    const request = await this.messageSignaturesRepository.getById(payload.id)
+    return await this.messageSignaturesRepository.withLock(payload.id, async () => {
+      const request = await this.messageSignaturesRepository.getById(payload.id)
 
-    if (request == null) {
-      throw new Error(`Signature request ${payload.id} not found`)
-    }
+      if (request == null) {
+        throw new Error(`Signature request ${payload.id} not found`)
+      }
 
-    if (request.status !== MessageSignatureStatus.pending) {
-      throw new Error(`Signature request ${payload.id} is already ${request.status}`)
-    }
+      if (request.status !== MessageSignatureStatus.pending) {
+        throw new Error(`Signature request ${payload.id} is already ${request.status}`)
+      }
 
-    return await this.messageSignaturesRepository.resolve(payload.id, MessageSignatureStatus.rejected)
+      return await this.messageSignaturesRepository.resolve(payload.id, MessageSignatureStatus.rejected)
+    })
   }
 
   validatePayload (payload: RejectMessageSignaturePayload): null | string {

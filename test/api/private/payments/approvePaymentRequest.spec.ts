@@ -4,7 +4,6 @@ import { MemoryStorageAdapter } from '../../../../src/content-script/storage/mem
 import { PaymentRequestsRepository } from '../../../../src/content-script/repository/PaymentRequestsRepository'
 import { ApprovePaymentRequestHandler } from '../../../../src/content-script/api/private/payments/approvePaymentRequest'
 import { RejectPaymentRequestHandler } from '../../../../src/content-script/api/private/payments/rejectPaymentRequest'
-import { PaymentRouter } from '../../../../src/content-script/api/private/payments/PaymentRouter'
 import { PaymentNotSentError } from '../../../../src/content-script/errors/PaymentNotSentError'
 import { PaymentRequest } from '../../../../src/types/PaymentRequest'
 import { PaymentRequestStatus } from '../../../../src/types/enums/PaymentRequestStatus'
@@ -21,7 +20,9 @@ describe('APPROVE_PAYMENT_REQUEST', () => {
   let repository: PaymentRequestsRepository
   let walletRepository: any
   let current: any
-  let route: any
+  let coreSpend: any
+  let coreExplorer: any
+  let scoped: any
   let handler: ApprovePaymentRequestHandler
   let id: string
   let sequence = 0
@@ -37,7 +38,7 @@ describe('APPROVE_PAYMENT_REQUEST', () => {
   }
 
   const approve = async (payload: object = {}): Promise<any> =>
-    await handler.handle({ payload: { id, source: 'core', confirmedFeeDuffs: '226', password: PASSWORD, ...payload } } as any)
+    await handler.handle({ payload: { id, confirmedFeeDuffs: '226', password: PASSWORD, ...payload } } as any)
 
   const stored = async (): Promise<PaymentRequest> => await repository.getById(id) as PaymentRequest
 
@@ -48,14 +49,12 @@ describe('APPROVE_PAYMENT_REQUEST', () => {
       network: 'testnet',
       walletId: 'abcdef',
       address: 'yVUKAMNURsDaGB4GFZgJUmYBoBJTW32stY',
-      addressType: 'core',
       amountDuffs: '10000000',
       fromAddress: null,
       status: PaymentRequestStatus.pending,
       createdAt: Date.now(),
-      source: null,
       feeDuffs: null,
-      transactions: [],
+      transaction: null,
       result: null,
       error: null,
       ...overrides
@@ -78,42 +77,44 @@ describe('APPROVE_PAYMENT_REQUEST', () => {
     repository = new PaymentRequestsRepository(new MemoryStorageAdapter())
     current = wallet
 
-    const scoped = { getCurrent: jest.fn(async () => wallet), getCoreAccountXpub: jest.fn(async () => 'tpub') }
+    scoped = { getCurrent: jest.fn(async () => wallet), getCoreAccountXpub: jest.fn(async () => 'tpub') }
     walletRepository = { getCurrent: jest.fn(async () => current), forScope: jest.fn(() => scoped) }
 
-    route = {
-      source: 'core',
-      recipient: 'core',
-      quote: jest.fn(),
-      prepare: jest.fn(async () => ({ feeDuffs: 226n, transactions: [{ type: 'core', txid: TXID, hex: '0100' }] })),
-      send: jest.fn(async () => ({ delivery: 'sent', transactions: [{ type: 'core', txid: TXID }] }))
+    coreSpend = {
+      prepare: jest.fn(async () => ({ feeDuffs: 226n, txid: TXID, transaction: { bytes: () => new Uint8Array([1, 0]) } })),
+      rebroadcast: jest.fn(async () => {})
     }
+    coreExplorer = { getOutpointSpender: jest.fn(async () => null) }
 
-    handler = new ApprovePaymentRequestHandler(repository, walletRepository, new PaymentRouter([route]))
+    handler = new ApprovePaymentRequestHandler(repository, walletRepository, coreSpend, coreExplorer)
 
     await seed()
   })
 
-  it('pays the request, writing its transactions down before sending them', async () => {
-    route.send.mockImplementation(async () => {
+  it('pays the request, writing its transaction down before sending it', async () => {
+    coreSpend.rebroadcast.mockImplementation(async () => {
       const atSend = await stored()
 
       expect(atSend.status).toBe(PaymentRequestStatus.processing)
-      expect(atSend.transactions).toEqual([{ type: 'core', txid: TXID, hex: '0100' }])
-
-      return { delivery: 'sent', transactions: [{ type: 'core', txid: TXID }] }
+      expect(atSend.transaction).toEqual({ txid: TXID, hex: '0100' })
     })
 
     const { request } = await approve()
 
-    expect(route.prepare).toHaveBeenCalledWith(expect.objectContaining({ id }), expect.objectContaining({ wallet }), PASSWORD)
+    expect(coreSpend.prepare).toHaveBeenCalledWith({
+      wallet,
+      xpub: 'tpub',
+      account: 0,
+      outputs: [{ address: 'yVUKAMNURsDaGB4GFZgJUmYBoBJTW32stY', amountDuffs: 10000000n }],
+      fromAddress: undefined,
+      password: PASSWORD
+    })
     expect(request.status).toBe(PaymentRequestStatus.completed)
     expect(request.result).toEqual({
       id,
       address: 'yVUKAMNURsDaGB4GFZgJUmYBoBJTW32stY',
       amountDuffs: '10000000',
-      delivery: 'sent',
-      transactions: [{ type: 'core', txid: TXID }]
+      txid: TXID
     })
     expect(await stored()).toEqual(request)
   })
@@ -129,16 +130,16 @@ describe('APPROVE_PAYMENT_REQUEST', () => {
     const second = await approve({ password: undefined })
 
     expect(second.request).toEqual(first.request)
-    expect(route.prepare).toHaveBeenCalledTimes(1)
-    expect(route.send).toHaveBeenCalledTimes(1)
+    expect(coreSpend.prepare).toHaveBeenCalledTimes(1)
+    expect(coreSpend.rebroadcast).toHaveBeenCalledTimes(1)
   })
 
   it('refuses a second confirmation while the first one runs', async () => {
     let release: () => void = () => {}
-    route.prepare.mockImplementation(async () => {
+    coreSpend.prepare.mockImplementation(async () => {
       await new Promise<void>(resolve => { release = resolve })
 
-      return { feeDuffs: 226n, transactions: [{ type: 'core', txid: TXID, hex: '0100' }] }
+      return { feeDuffs: 226n, txid: TXID, transaction: { bytes: () => new Uint8Array([1, 0]) } }
     })
 
     const first = approve()
@@ -149,7 +150,7 @@ describe('APPROVE_PAYMENT_REQUEST', () => {
     release()
 
     expect((await first).request.status).toBe(PaymentRequestStatus.completed)
-    expect(route.prepare).toHaveBeenCalledTimes(1)
+    expect(coreSpend.prepare).toHaveBeenCalledTimes(1)
   })
 
   it('does not pay a request the website cancelled', async () => {
@@ -157,7 +158,7 @@ describe('APPROVE_PAYMENT_REQUEST', () => {
 
     await expect(approve()).rejects.toThrow('the confirmation window was closed')
 
-    expect(route.prepare).not.toHaveBeenCalled()
+    expect(coreSpend.prepare).not.toHaveBeenCalled()
     expect((await stored()).status).toBe(PaymentRequestStatus.rejected)
   })
 
@@ -173,7 +174,7 @@ describe('APPROVE_PAYMENT_REQUEST', () => {
 
     await expect(approve()).rejects.toThrow('the confirmation window was closed')
 
-    expect(route.prepare).not.toHaveBeenCalled()
+    expect(coreSpend.prepare).not.toHaveBeenCalled()
     expect((await stored()).status).toBe(PaymentRequestStatus.rejected)
   })
 
@@ -182,7 +183,7 @@ describe('APPROVE_PAYMENT_REQUEST', () => {
 
     await expect(approve()).rejects.toThrow('because the wallet or network changed')
 
-    expect(route.prepare).not.toHaveBeenCalled()
+    expect(coreSpend.prepare).not.toHaveBeenCalled()
     expect((await stored()).status).toBe(PaymentRequestStatus.rejected)
   })
 
@@ -199,7 +200,7 @@ describe('APPROVE_PAYMENT_REQUEST', () => {
 
     await expect(approve()).rejects.toThrow('expired')
 
-    expect(route.prepare).not.toHaveBeenCalled()
+    expect(coreSpend.prepare).not.toHaveBeenCalled()
     expect((await stored()).status).toBe(PaymentRequestStatus.rejected)
   })
 
@@ -207,98 +208,158 @@ describe('APPROVE_PAYMENT_REQUEST', () => {
     await expect(approve({ password: 'wrong' })).rejects.toThrow('Invalid password')
     await expect(approve({ password: undefined })).rejects.toThrow('Password is required')
 
-    expect(route.prepare).not.toHaveBeenCalled()
-    expect((await stored()).status).toBe(PaymentRequestStatus.pending)
-  })
-
-  it('refuses a source that cannot pay the recipient and leaves the request to the user', async () => {
-    await expect(approve({ source: 'platform' })).rejects.toThrow('Paying a Core address from Platform funds is not supported yet')
-
+    expect(coreSpend.prepare).not.toHaveBeenCalled()
     expect((await stored()).status).toBe(PaymentRequestStatus.pending)
   })
 
   it('sends the request back to the user when the fee rose since it was shown', async () => {
-    route.prepare.mockResolvedValueOnce({ feeDuffs: 500n, transactions: [{ type: 'core', txid: TXID, hex: '0100' }] })
+    coreSpend.prepare.mockResolvedValueOnce({ feeDuffs: 500n, txid: TXID, transaction: { bytes: () => new Uint8Array([1, 0]) } })
 
     await expect(approve()).rejects.toThrow('The fee is now 500 duffs, more than the 226 duffs confirmed')
 
     const sentBack = await stored()
 
-    expect(route.send).not.toHaveBeenCalled()
+    expect(coreSpend.rebroadcast).not.toHaveBeenCalled()
     expect(sentBack.status).toBe(PaymentRequestStatus.pending)
-    expect(sentBack.transactions).toEqual([])
+    expect(sentBack.transaction).toBeNull()
     expect(sentBack.error).toMatch('The fee is now 500 duffs')
 
     // Confirmed again at the new fee, it is paid.
-    route.prepare.mockResolvedValueOnce({ feeDuffs: 500n, transactions: [{ type: 'core', txid: TXID, hex: '0100' }] })
+    coreSpend.prepare.mockResolvedValueOnce({ feeDuffs: 500n, txid: TXID, transaction: { bytes: () => new Uint8Array([1, 0]) } })
 
     expect((await approve({ confirmedFeeDuffs: '500' })).request.status).toBe(PaymentRequestStatus.completed)
   })
 
   it('sends the request back to the user when signing fails', async () => {
-    route.prepare.mockRejectedValueOnce(new Error('Insufficient funds'))
+    coreSpend.prepare.mockRejectedValueOnce(new Error('Insufficient funds'))
 
     await expect(approve()).rejects.toThrow('Insufficient funds')
 
-    expect(route.send).not.toHaveBeenCalled()
-    expect(await stored()).toMatchObject({ status: PaymentRequestStatus.pending, source: null, error: 'Insufficient funds' })
+    expect(coreSpend.rebroadcast).not.toHaveBeenCalled()
+    expect(await stored()).toMatchObject({ status: PaymentRequestStatus.pending, transaction: null, error: 'Insufficient funds' })
   })
 
   it('keeps a payment whose send failed and finishes it without the password', async () => {
-    route.send.mockRejectedValueOnce(new Error('No node answered'))
+    coreSpend.rebroadcast.mockRejectedValueOnce(new Error('No node answered'))
 
     await expect(approve()).rejects.toThrow('No node answered')
 
     expect(await stored()).toMatchObject({
       status: PaymentRequestStatus.processing,
-      transactions: [{ type: 'core', txid: TXID, hex: '0100' }],
+      transaction: { txid: TXID, hex: '0100' },
       error: 'No node answered'
     })
 
     const { request } = await approve({ password: undefined })
 
     expect(request.status).toBe(PaymentRequestStatus.completed)
-    expect(route.prepare).toHaveBeenCalledTimes(1)
-    expect(route.send).toHaveBeenLastCalledWith(
-      expect.objectContaining({ transactions: [{ type: 'core', txid: TXID, hex: '0100' }] }),
-      expect.anything()
-    )
+    expect(coreSpend.prepare).toHaveBeenCalledTimes(1)
+    expect(coreSpend.rebroadcast).toHaveBeenLastCalledWith(TXID, '0100')
   })
 
   it('finishes a signed payment only on the wallet and network it was signed for', async () => {
-    route.send.mockRejectedValueOnce(new Error('No node answered'))
+    coreSpend.rebroadcast.mockRejectedValueOnce(new Error('No node answered'))
     await expect(approve()).rejects.toThrow('No node answered')
 
     current = { ...wallet, network: 'mainnet' }
 
     await expect(approve({ password: undefined })).rejects.toThrow('switch back to them to finish it')
 
-    expect(route.send).toHaveBeenCalledTimes(1)
+    expect(coreSpend.rebroadcast).toHaveBeenCalledTimes(1)
     expect((await stored()).status).toBe(PaymentRequestStatus.processing)
   })
 
   it('fails a payment that can never reach the network, for good', async () => {
-    route.send.mockRejectedValueOnce(new PaymentNotSentError('Inputs already spent. Nothing was paid'))
+    coreSpend.rebroadcast.mockRejectedValueOnce(new PaymentNotSentError('Inputs already spent. Nothing was paid'))
 
     await expect(approve()).rejects.toThrow('Nothing was paid')
 
     expect((await stored()).status).toBe(PaymentRequestStatus.failed)
     await expect(approve()).rejects.toThrow('Nothing was paid')
-    expect(route.prepare).toHaveBeenCalledTimes(1)
+    expect(coreSpend.prepare).toHaveBeenCalledTimes(1)
   })
 
   it('confirms anew an attempt that died before it signed anything', async () => {
-    await repository.save({ ...await stored(), status: PaymentRequestStatus.processing, source: 'core' })
+    await repository.save({ ...await stored(), status: PaymentRequestStatus.processing })
 
     expect((await approve()).request.status).toBe(PaymentRequestStatus.completed)
   })
 
+  it('reads the scoped xpub and keeps the stored fromAddress when payload fields differ', async () => {
+    await repository.save({ ...await stored(), fromAddress: 'storedAddress' })
+    await approve({ fromAddress: 'injectedAddress', address: 'injectedRecipient', amountDuffs: '1' })
+    expect(scoped.getCoreAccountXpub).toHaveBeenCalledWith(0)
+    expect(coreSpend.prepare).toHaveBeenCalledWith(expect.objectContaining({
+      xpub: 'tpub',
+      fromAddress: 'storedAddress',
+      outputs: [{ address: 'yVUKAMNURsDaGB4GFZgJUmYBoBJTW32stY', amountDuffs: 10000000n }]
+    }))
+  })
+
+  it('does not require the xpub again after the signed bytes were persisted', async () => {
+    coreSpend.rebroadcast.mockRejectedValueOnce(new Error('No node answered'))
+    await expect(approve()).rejects.toThrow('No node answered')
+    scoped.getCoreAccountXpub.mockResolvedValue(null)
+    expect((await approve({ password: undefined })).request.status).toBe(PaymentRequestStatus.completed)
+    expect(scoped.getCoreAccountXpub).toHaveBeenCalledTimes(1)
+    expect(coreSpend.prepare).toHaveBeenCalledTimes(1)
+    expect(coreSpend.rebroadcast.mock.calls).toEqual([[TXID, '0100'], [TXID, '0100']])
+  })
+
+  it('cannot finish signed bytes after switching wallets', async () => {
+    coreSpend.rebroadcast.mockRejectedValueOnce(new Error('No node answered'))
+    await expect(approve()).rejects.toThrow('No node answered')
+    current = { ...wallet, walletId: 'other' }
+    await expect(approve({ password: undefined })).rejects.toThrow('switch back to them to finish it')
+    expect(coreSpend.rebroadcast).toHaveBeenCalledTimes(1)
+  })
+
+  it('requires the scoped wallet to still exist', async () => {
+    scoped.getCurrent.mockResolvedValueOnce(null)
+    await expect(approve()).rejects.toThrow('no longer exists')
+    expect(coreSpend.prepare).not.toHaveBeenCalled()
+    expect(coreSpend.rebroadcast).not.toHaveBeenCalled()
+  })
+
+  it('returns to pending if the scoped xpub has not been initialized', async () => {
+    scoped.getCoreAccountXpub.mockResolvedValueOnce(null)
+    await expect(approve()).rejects.toThrow('not initialized yet')
+    expect((await stored()).status).toBe(PaymentRequestStatus.pending)
+    expect(coreSpend.prepare).not.toHaveBeenCalled()
+  })
+
+  it('does not broadcast when persisting the signed transaction fails', async () => {
+    const save = repository.save.bind(repository)
+    jest.spyOn(repository, 'save').mockImplementation(async request => {
+      if (request.transaction != null) {
+        throw new Error('Storage unavailable')
+      }
+
+      await save(request)
+    })
+    await expect(approve()).rejects.toThrow('Storage unavailable')
+    expect(coreSpend.rebroadcast).not.toHaveBeenCalled()
+    expect(await stored()).toMatchObject({ status: PaymentRequestStatus.processing, transaction: null })
+    jest.restoreAllMocks()
+    expect((await approve()).request.status).toBe(PaymentRequestStatus.completed)
+  })
+
+  it.each([
+    { txid: '', hex: '0100' },
+    { txid: TXID, hex: undefined },
+    { txid: TXID, hex: 'not-hex' }
+  ])('does not broadcast an invalid recorded transaction %p', async transaction => {
+    await repository.save({ ...await stored(), status: PaymentRequestStatus.processing, transaction: transaction as any })
+    await expect(approve({ password: undefined })).rejects.toThrow('no signed Core transaction to send')
+    expect(coreSpend.prepare).not.toHaveBeenCalled()
+    expect(coreSpend.rebroadcast).not.toHaveBeenCalled()
+  })
+
   it('validates what the confirmation names', () => {
-    const valid = { id, source: 'core', confirmedFeeDuffs: '226', password: PASSWORD }
+    const valid = { id, confirmedFeeDuffs: '226', password: PASSWORD }
 
     expect(handler.validatePayload(valid as any)).toBeNull()
     expect(handler.validatePayload({ ...valid, password: undefined } as any)).toBeNull()
-    expect(handler.validatePayload({ ...valid, source: 'identity' } as any)).toMatch('source must be one of')
     expect(handler.validatePayload({ ...valid, confirmedFeeDuffs: 226 } as any)).toMatch('confirmedFeeDuffs')
     expect(handler.validatePayload({ ...valid, id: '' } as any)).toMatch('id must be')
   })
@@ -319,7 +380,7 @@ describe('APPROVE_PAYMENT_REQUEST', () => {
     })
 
     it('cannot take back a payment that is signed', async () => {
-      route.send.mockRejectedValueOnce(new Error('No node answered'))
+      coreSpend.rebroadcast.mockRejectedValueOnce(new Error('No node answered'))
       await expect(approve()).rejects.toThrow('No node answered')
 
       await expect(reject.handle({ payload: { id } } as any)).rejects.toThrow('is processing and can no longer be rejected')
@@ -327,10 +388,10 @@ describe('APPROVE_PAYMENT_REQUEST', () => {
 
     it('cannot slip in while a confirmation runs', async () => {
       let release: () => void = () => {}
-      route.prepare.mockImplementation(async () => {
+      coreSpend.prepare.mockImplementation(async () => {
         await new Promise<void>(resolve => { release = resolve })
 
-        return { feeDuffs: 226n, transactions: [{ type: 'core', txid: TXID, hex: '0100' }] }
+        return { feeDuffs: 226n, txid: TXID, transaction: { bytes: () => new Uint8Array([1, 0]) } }
       })
 
       const confirmation = approve()

@@ -3,17 +3,17 @@ import { EventData } from './EventData'
 import { MessagingMethods } from './enums/MessagingMethods'
 import { ConnectAppResponse } from './messages/response/ConnectAppResponse'
 import { RequestStateTransitionApprovalResponse } from './messages/response/RequestStateTransitionApprovalResponse'
+import { CoreBalance } from './CoreBalance'
+import { RequestTransferResponse } from './messages/response/RequestTransferResponse'
+import { RequestTransferPayload } from './messages/payloads/RequestTransferPayload'
+import { GetTransferStatusPayload } from './messages/payloads/GetTransferStatusPayload'
+import { CancelTransferRequestPayload } from './messages/payloads/CancelTransferRequestPayload'
+import { PaymentRequestView } from './PaymentRequest'
+import type { SignCoreTransactionPayload } from './messages/payloads/SignCoreTransactionPayload'
+import { SignCoreTransactionResponse } from './messages/response/SignCoreTransactionResponse'
+import { SignMessageResponse } from './messages/response/SignMessageResponse'
 import { RequestAddressResponse } from './messages/response/RequestAddressResponse'
 import { AddressRequestType } from './enums/AddressRequestType'
-import { RequestCoreTransactionSignatureResponse } from './messages/response/RequestCoreTransactionSignatureResponse'
-import type { RequestCoreTransactionSignaturePayload } from './messages/payloads/RequestCoreTransactionSignaturePayload'
-import { RequestMessageSignatureResponse } from './messages/response/RequestMessageSignatureResponse'
-import { GetWalletBalanceResponse } from './messages/response/GetWalletBalanceResponse'
-import { RequestSendPaymentResponse } from './messages/response/RequestSendPaymentResponse'
-import { RequestSendPaymentPayload } from './messages/payloads/RequestSendPaymentPayload'
-import { GetPaymentStatusPayload } from './messages/payloads/GetPaymentStatusPayload'
-import { CancelPaymentRequestPayload } from './messages/payloads/CancelPaymentRequestPayload'
-import { PaymentRequestView } from './PaymentRequest'
 import { generateRandomHex } from '../utils/random'
 
 export class PublicAPIClient {
@@ -31,43 +31,43 @@ export class PublicAPIClient {
       })
   }
 
-  async requestAddress (type: AddressRequestType): Promise<RequestAddressResponse> {
-    return await this._rpcCall(MessagingMethods.REQUEST_ADDRESS, { type })
-  }
-
-  async requestCoreTransactionSignature (hex: string, attemptId?: string, poll?: boolean): Promise<RequestCoreTransactionSignatureResponse> {
-    const payload: RequestCoreTransactionSignaturePayload = { hex, attemptId, poll }
-    return await this._rpcCall(MessagingMethods.REQUEST_CORE_TRANSACTION_SIGNATURE, payload)
-  }
-
-  async requestMessageSignature (message: string, address: string): Promise<RequestMessageSignatureResponse> {
-    return await this._rpcCall(MessagingMethods.REQUEST_MESSAGE_SIGNATURE, { message, address })
-  }
-
-  async getWalletBalance (): Promise<GetWalletBalanceResponse> {
-    return await this._rpcCall(MessagingMethods.GET_WALLET_BALANCE)
+  async getCoreBalance (): Promise<CoreBalance> {
+    return await this._rpcCall(MessagingMethods.GET_CORE_BALANCE)
   }
 
   // A payment the website asked for: queue it, follow it, give up on it. The
   // last two answer to the origin that made the request rather than to a live
   // connection, so a website can see a payment through after the user switches
   // wallet or disconnects it.
-  async requestSendPayment (address: string, amountDuffs: string, fromAddress?: string): Promise<RequestSendPaymentResponse> {
-    const payload: RequestSendPaymentPayload = { address, amountDuffs, fromAddress }
+  async requestTransfer (address: string, amountDuffs: string, fromAddress?: string): Promise<RequestTransferResponse> {
+    const payload: RequestTransferPayload = { address, amountDuffs, fromAddress }
 
-    return await this._rpcCall(MessagingMethods.REQUEST_SEND_PAYMENT, payload)
+    return await this._rpcCall(MessagingMethods.REQUEST_TRANSFER, payload)
   }
 
-  async getPaymentStatus (id: string): Promise<PaymentRequestView> {
-    const payload: GetPaymentStatusPayload = { id }
+  async getTransferStatus (id: string): Promise<PaymentRequestView> {
+    const payload: GetTransferStatusPayload = { id }
 
-    return await this._rpcCall(MessagingMethods.GET_PAYMENT_STATUS, payload)
+    return await this._rpcCall(MessagingMethods.GET_TRANSFER_STATUS, payload)
   }
 
-  async cancelPaymentRequest (id: string, reason: CancelPaymentRequestPayload['reason']): Promise<PaymentRequestView> {
-    const payload: CancelPaymentRequestPayload = { id, reason }
+  async cancelTransferRequest (id: string, reason: CancelTransferRequestPayload['reason']): Promise<PaymentRequestView> {
+    const payload: CancelTransferRequestPayload = { id, reason }
 
-    return await this._rpcCall(MessagingMethods.CANCEL_PAYMENT_REQUEST, payload)
+    return await this._rpcCall(MessagingMethods.CANCEL_TRANSFER_REQUEST, payload)
+  }
+
+  async signCoreTransaction (hex: string, attemptId?: string, poll?: boolean): Promise<SignCoreTransactionResponse> {
+    const payload: SignCoreTransactionPayload = { hex, attemptId, poll }
+    return await this._rpcCall(MessagingMethods.SIGN_CORE_TRANSACTION, payload)
+  }
+
+  async signMessage (message: string, address: string): Promise<SignMessageResponse> {
+    return await this._rpcCall(MessagingMethods.SIGN_MESSAGE, { message, address })
+  }
+
+  async requestAddress (type: AddressRequestType): Promise<RequestAddressResponse> {
+    return await this._rpcCall(MessagingMethods.REQUEST_ADDRESS, { type })
   }
 
   async _rpcCall<T>(method: string, payload?: object): Promise<T> {

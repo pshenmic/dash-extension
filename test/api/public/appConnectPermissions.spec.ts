@@ -1,3 +1,4 @@
+import { installWebLocks } from '../../helpers/webLocks'
 import { DashPlatformSDK } from 'dash-platform-sdk'
 import { DashCoreSDK } from 'dash-core-sdk'
 import { base64 } from '@scure/base'
@@ -13,7 +14,6 @@ import { MemoryStorageAdapter } from '../../../src/content-script/storage/memory
 import { StorageAdapter } from '../../../src/content-script/storage/storageAdapter'
 import { AppConnectsStorageSchema } from '../../../src/content-script/storage/storageSchema'
 import { AppConnectStatus } from '../../../src/types/enums/AppConnectStatus'
-import { AppConnectRepository } from '../../../src/content-script/repository/AppConnectRepository'
 import runMigrations from '../../../src/content-script/storage/runMigrations'
 import { connectBackend } from '../../helpers/connectBackend'
 import { MAX_STATE_TRANSITION_SIZE_BASE64 } from '../../../src/constants'
@@ -22,11 +22,14 @@ import { MAX_STATE_TRANSITION_SIZE_BASE64 } from '../../../src/constants'
 // PublicAPI.handleMessage, the same entry point a page's postMessage reaches,
 // so the authorization that sits in front of the handlers is covered too.
 describe('what a connected website may see', () => {
+  let uninstallLocks: () => void
+  beforeAll(() => { uninstallLocks = installWebLocks() })
+  afterAll(() => { uninstallLocks() })
   const origin = 'https://app.example.com'
   const identityA = 'HT3pUBM1Uv2mKgdPEN1gxa7A4PdsvNY89aJbdSKQb5wR'
   const identityB = '2HPEBQW4JgatyogjFc5KdYzAXaPAyTEG4ShYYKS7w643'
-  const addressA = 'yTbTaGZGMhyLkHNnLKhNLpBnCHnDwXqdQS'
-  const addressB = 'yfZAr4GgoHfNvBNrGDRbDPjzCVQnGBzHRE'
+  const coreAddress = 'yTbTaGZGMhyLkHNnLKhNLpBnCHnDwXqdQS'
+  const otherCoreAddress = 'yfZAr4GgoHfNvBNrGDRbDPjzCVQnGBzHRE'
 
   let sdk: DashPlatformSDK
   let privateAPIClient: PrivateAPIClient
@@ -34,7 +37,7 @@ describe('what a connected website may see', () => {
   let storage: StorageAdapter
   let walletId: string
   let connectId: string
-  let readWalletBalance: jest.Mock
+  let readCoreBalance: jest.Mock
 
   const call = async (method: MessagingMethods, payload: object, from: string = origin): Promise<any> => {
     // Shaped like the message a page posts, which is all handleMessage reads.
@@ -47,7 +50,7 @@ describe('what a connected website may see', () => {
     }
 
     // The production path: the content script serves every page method, asking
-    // the backend only to decode a transition when one is involved.
+    // the backend to inspect transitions or read the Core balance.
     return await publicAPI.handleMessage(data, from)
   }
 
@@ -86,9 +89,9 @@ describe('what a connected website may see', () => {
 
     // The backend answers the balance in production; here it is a stub, so the
     // test covers who may ask rather than how the sum is computed.
-    readWalletBalance = jest.fn(async () => ({ balance: '123456789' }))
+    readCoreBalance = jest.fn(async () => ({ balance: '123456789' }))
 
-    publicAPI = new PublicAPI(storage, async (encoded) => inspector.inspect(encoded), readWalletBalance)
+    publicAPI = new PublicAPI(storage, async (encoded) => inspector.inspect(encoded), readCoreBalance)
 
     await connect()
 
@@ -104,7 +107,6 @@ describe('what a connected website may see', () => {
       expect(response.status).toBe(AppConnectStatus.pending)
       expect(response.identities).toEqual([])
       expect(response.currentIdentity).toBeNull()
-      expect(response.addresses).toEqual([])
       expect(response.network).toBeNull()
     })
 
@@ -193,40 +195,40 @@ describe('what a connected website may see', () => {
       expect((await connect()).identities.map((identity: any) => identity.identifier)).toEqual([identityB])
     })
 
-    it('has no Core address to grant from a wallet without a Core xpub', async () => {
-      await privateAPIClient.approveAppConnect(connectId)
-
-      expect((await connect()).addresses).toEqual([])
-    })
-
-    it('shows the Core addresses the user granted', async () => {
-      await privateAPIClient.approveAppConnect(connectId)
-      await new AppConnectRepository(storage).setAddresses(connectId, [addressA, addressB])
-
-      expect((await connect()).addresses).toEqual([addressA, addressB])
-    })
-
-    it('stops showing a Core address the user takes away', async () => {
-      const appConnects = new AppConnectRepository(storage)
-
-      await privateAPIClient.approveAppConnect(connectId)
-      await appConnects.setAddresses(connectId, [addressA, addressB])
-      await appConnects.setAddresses(connectId, [addressB])
-
-      expect((await connect()).addresses).toEqual([addressB])
-    })
-
     it('refuses a grant of an identity the wallet does not hold', async () => {
       await expect(privateAPIClient.approveAppConnect(connectId, ['Dxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx']))
         .rejects.toThrow('does not belong to this wallet')
     })
   })
 
+  describe('the Core balance', () => {
+    it('is refused before the user approves', async () => {
+      await expect(call(MessagingMethods.GET_CORE_BALANCE, {}))
+        .rejects.toThrow(`Application on url ${origin} is not authorized`)
+
+      expect(readCoreBalance).not.toHaveBeenCalled()
+    })
+
+    it('is served to a connected website, with the network', async () => {
+      await privateAPIClient.approveAppConnect(connectId)
+
+      expect(await call(MessagingMethods.GET_CORE_BALANCE, {}))
+        .toEqual({ balance: '123456789', network: 'testnet' })
+    })
+
+    it('carries nothing but the total', async () => {
+      await privateAPIClient.approveAppConnect(connectId)
+
+      expect(Object.keys(await call(MessagingMethods.GET_CORE_BALANCE, {})).sort())
+        .toEqual(['balance', 'network'])
+    })
+  })
+
   describe('signing a message', () => {
     const message = 'Sign in to app.example.com, nonce 4f2a'
 
-    const ask = async (payload: object = { message, address: addressA }): Promise<any> =>
-      await call(MessagingMethods.REQUEST_MESSAGE_SIGNATURE, payload)
+    const ask = async (payload: object = { message, address: coreAddress }): Promise<any> =>
+      await call(MessagingMethods.SIGN_MESSAGE, payload)
 
     it('is refused before the user approves the connection', async () => {
       await expect(ask()).rejects.toThrow(`Application on url ${origin} is not authorized`)
@@ -240,7 +242,7 @@ describe('what a connected website may see', () => {
       expect(request.status).toBe('pending')
       expect(request.message).toBe(message)
       expect(request.origin).toBe(origin)
-      expect(request.address).toBe(addressA)
+      expect(request.address).toBe(coreAddress)
       expect(request.signature).toBeNull()
       expect(redirectUrl).toContain(request.id)
     })
@@ -258,7 +260,7 @@ describe('what a connected website may see', () => {
       await privateAPIClient.approveAppConnect(connectId, [identityA])
 
       const first = await ask()
-      const second = await ask({ message, address: addressB })
+      const second = await ask({ message, address: otherCoreAddress })
 
       expect(second.request.id).not.toBe(first.request.id)
     })
@@ -288,40 +290,10 @@ describe('what a connected website may see', () => {
     })
   })
 
-  describe('the wallet balance', () => {
-    it('is refused before the user approves', async () => {
-      await expect(call(MessagingMethods.GET_WALLET_BALANCE, {}))
-        .rejects.toThrow(`Application on url ${origin} is not authorized`)
-
-      expect(readWalletBalance).not.toHaveBeenCalled()
-    })
-
-    it('is served to a connected website, with the network', async () => {
-      await privateAPIClient.approveAppConnect(connectId)
-
-      expect(await call(MessagingMethods.GET_WALLET_BALANCE, {}))
-        .toEqual({ balance: '123456789', network: 'testnet' })
-    })
-
-    it('carries nothing but the total', async () => {
-      await privateAPIClient.approveAppConnect(connectId)
-
-      expect(Object.keys(await call(MessagingMethods.GET_WALLET_BALANCE, {})).sort())
-        .toEqual(['balance', 'network'])
-    })
-  })
-
   describe('the wallet API', () => {
     it('is not reachable from a page', async () => {
       await expect(call(MessagingMethods.GET_ALL_WALLETS, {}))
         .rejects.toThrow('Could not find handler for method GET_ALL_WALLETS')
-    })
-
-    it('does not let a website widen its own address grant', async () => {
-      await privateAPIClient.approveAppConnect(connectId)
-
-      await expect(call(MessagingMethods.SET_APP_CONNECT_ADDRESSES, { id: connectId, addresses: [addressA] }))
-        .rejects.toThrow('Could not find handler for method SET_APP_CONNECT_ADDRESSES')
     })
   })
 

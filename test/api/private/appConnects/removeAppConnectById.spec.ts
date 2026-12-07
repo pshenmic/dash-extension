@@ -51,8 +51,8 @@ describe('app connects', () => {
     await privateAPIClient.importIdentity(identity, [privateKey])
 
     const mockAppConnects: AppConnectsStorageSchema = {
-      mockId1: { id: 'mockId1', url: 'http://localhost:8080', status: AppConnectStatus.approved, identities: [], addresses: [] },
-      mockId2: { id: 'mockId2', url: 'https://google.com', status: AppConnectStatus.rejected, identities: [], addresses: [] }
+      mockId1: { id: 'mockId1', url: 'http://localhost:8080', status: AppConnectStatus.approved, identities: [] },
+      mockId2: { id: 'mockId2', url: 'https://google.com', status: AppConnectStatus.rejected, identities: [] }
     }
 
     await storage.set(`appConnects_testnet_${walletId}`, mockAppConnects)
@@ -63,9 +63,8 @@ describe('app connects', () => {
       id: 'mockId1',
       url: 'http://localhost:8080',
       status: AppConnectStatus.approved,
-      identities: [],
-      addresses: []
-    }, { id: 'mockId2', url: 'https://google.com', status: AppConnectStatus.rejected, identities: [], addresses: [] }]
+      identities: []
+    }, { id: 'mockId2', url: 'https://google.com', status: AppConnectStatus.rejected, identities: [] }]
 
     expect(appConnects).toStrictEqual(expectedAppConnects)
 
@@ -73,7 +72,7 @@ describe('app connects', () => {
 
     appConnects = await privateAPIClient.getAllAppConnects()
 
-    expectedAppConnects = [{ id: 'mockId2', url: 'https://google.com', status: AppConnectStatus.rejected, identities: [], addresses: [] }]
+    expectedAppConnects = [{ id: 'mockId2', url: 'https://google.com', status: AppConnectStatus.rejected, identities: [] }]
 
     expect(appConnects).toStrictEqual(expectedAppConnects)
   })

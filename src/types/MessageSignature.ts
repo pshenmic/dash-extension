@@ -1,7 +1,7 @@
 import { MessageSignatureStatus } from './enums/MessageSignatureStatus'
 
 export interface MessageSignature {
-  // Hash of the origin, the message and the address; the record is keyed by it.
+  // Hash of the origin, the message and the address.
   id: string
   // Website that asked.
   origin: string

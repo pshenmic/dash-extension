@@ -1,14 +1,14 @@
 // This file injects on webpages by extension
 import { ExtensionSigner } from './ExtensionSigner'
 import { PublicAPIClient } from '../types/PublicAPIClient'
-import { requestSendPayment, SendPaymentParams } from './requestSendPayment'
-import { SendPaymentResult } from '../types/SendPaymentResult'
+import { requestTransfer, TransferParams } from './requestTransfer'
+import { TransferResult } from '../types/TransferResult'
 
 declare global {
   interface Window {
     dashPlatformExtension: {
       signer: ExtensionSigner
-      requestSendPayment: (params: SendPaymentParams) => Promise<SendPaymentResult>
+      requestTransfer: (params: TransferParams) => Promise<TransferResult>
     }
   }
 }
@@ -23,7 +23,7 @@ const extensionSigner = new ExtensionSigner(publicAPIClient)
 
 window.dashPlatformExtension = {
   signer: extensionSigner,
-  requestSendPayment: async (params: SendPaymentParams) => await requestSendPayment(publicAPIClient, params)
+  requestTransfer: async (params: TransferParams) => await requestTransfer(publicAPIClient, params)
 }
 
 console.log('Dash Platform Extension messaging bridge initialized')

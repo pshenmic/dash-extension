@@ -2,36 +2,38 @@ import { APIHandler } from '../../APIHandler'
 import { EventData } from '../../../../types/EventData'
 import { PaymentRequestsRepository } from '../../../repository/PaymentRequestsRepository'
 import { WalletRepository } from '../../../repository/WalletRepository'
-import { PaymentRouter } from './PaymentRouter'
-import { PaymentRoute, PaymentRouteContext } from './PaymentRoute'
+import { CoreSpendService } from '../../../services/CoreSpendService'
+import { CoreExplorerService } from '../../../services/CoreExplorerService'
+import { Wallet } from '../../../../types/Wallet'
+import { findConflictingSpend } from '../../../../utils/conflictingSpend'
 import { ApprovePaymentRequestPayload } from '../../../../types/messages/payloads/ApprovePaymentRequestPayload'
 import { PaymentRequestResponse } from '../../../../types/messages/response/PaymentRequestResponse'
 import { PaymentRequest } from '../../../../types/PaymentRequest'
 import { PaymentRequestStatus } from '../../../../types/enums/PaymentRequestStatus'
 import { PaymentNotSentError } from '../../../errors/PaymentNotSentError'
-import { decryptMnemonic } from '../../../../utils'
+import { bytesToHex, decryptMnemonic } from '../../../../utils'
 import { isPaymentRequestExpired, paymentCancellationMessage } from '../../../../utils/paymentRequests'
-
-const SOURCES = ['core', 'platform', 'orchard']
 
 // The user confirms a website's payment request, and the payment is made.
 //
 // Everything happens holding the request's lock, so a second confirmation of
 // the same request - a double click, a repeated message - is refused rather than
 // run. The request is marked processing before anything is signed, the signed
-// transactions are written into it before any of them is sent, and sending them
-// again is all a repeat does once they are there: a reply lost on the way back,
+// transaction is written into it before it is sent, and sending it again is all
+// a repeat does once it is there: a reply lost on the way back,
 // or a backend that died halfway, never pays twice. The password is used to
 // sign and is never stored.
 export class ApprovePaymentRequestHandler implements APIHandler {
   paymentRequestsRepository: PaymentRequestsRepository
   walletRepository: WalletRepository
-  router: PaymentRouter
+  coreSpend: CoreSpendService
+  coreExplorer: CoreExplorerService
 
-  constructor (paymentRequestsRepository: PaymentRequestsRepository, walletRepository: WalletRepository, router: PaymentRouter) {
+  constructor (paymentRequestsRepository: PaymentRequestsRepository, walletRepository: WalletRepository, coreSpend: CoreSpendService, coreExplorer: CoreExplorerService) {
     this.paymentRequestsRepository = paymentRequestsRepository
     this.walletRepository = walletRepository
-    this.router = router
+    this.coreSpend = coreSpend
+    this.coreExplorer = coreExplorer
   }
 
   async handle (event: EventData): Promise<PaymentRequestResponse> {
@@ -56,15 +58,13 @@ export class ApprovePaymentRequestHandler implements APIHandler {
       const contextChanged = await this.isContextChanged(request)
 
       // Signed by an earlier attempt that did not finish: send the same
-      // transactions, on the network and from the wallet they were signed for.
-      if (request.status === PaymentRequestStatus.processing && request.transactions.length > 0) {
+      // transaction, on the network and from the wallet it was signed for.
+      if (request.status === PaymentRequestStatus.processing && request.transaction != null) {
         if (contextChanged) {
           throw new Error(`This payment was signed on ${request.network} by wallet ${request.walletId}: switch back to them to finish it`)
         }
 
-        const route = this.router.get(request.source ?? payload.source, request.addressType)
-
-        return { request: await this.send(route, request, await this.loadContext(request)) }
+        return { request: await this.sendRecordedTransaction(request, (await this.loadContext(request)).wallet) }
       }
 
       // Pending, or processing by an attempt that died before it signed
@@ -77,7 +77,6 @@ export class ApprovePaymentRequestHandler implements APIHandler {
         throw await this.reject(request, paymentCancellationMessage('expired'))
       }
 
-      const route = this.router.get(payload.source, request.addressType)
       const context = await this.loadContext(request)
 
       if (payload.password == null || payload.password.length === 0) {
@@ -93,9 +92,8 @@ export class ApprovePaymentRequestHandler implements APIHandler {
       let claimed: PaymentRequest = {
         ...request,
         status: PaymentRequestStatus.processing,
-        source: payload.source,
         feeDuffs: payload.confirmedFeeDuffs,
-        transactions: [],
+        transaction: null,
         error: null
       }
 
@@ -112,7 +110,24 @@ export class ApprovePaymentRequestHandler implements APIHandler {
       }
 
       try {
-        const prepared = await route.prepare(claimed, context, payload.password)
+        if (context.wallet.type !== 'seedphrase') {
+          throw new Error('Paying is only supported for a seedphrase wallet')
+        }
+
+        const xpub = await context.walletRepository.getCoreAccountXpub(0)
+
+        if (xpub == null) {
+          throw new Error('Core addresses of this wallet are not initialized yet: unlock the wallet in the extension first')
+        }
+
+        const prepared = await this.coreSpend.prepare({
+          wallet: context.wallet,
+          xpub,
+          account: 0,
+          outputs: [{ address: claimed.address, amountDuffs: BigInt(claimed.amountDuffs) }],
+          fromAddress: claimed.fromAddress ?? undefined,
+          password: payload.password
+        })
 
         // The user agreed to the fee they were shown. One that rose since is a
         // different payment, and goes back to them before anything is sent.
@@ -123,33 +138,58 @@ export class ApprovePaymentRequestHandler implements APIHandler {
           )
         }
 
-        claimed = { ...claimed, feeDuffs: prepared.feeDuffs.toString(), transactions: prepared.transactions }
+        claimed = {
+          ...claimed,
+          feeDuffs: prepared.feeDuffs.toString(),
+          transaction: { txid: prepared.txid, hex: bytesToHex(prepared.transaction.bytes()) }
+        }
       } catch (e) {
         // Nothing reached the network: the request goes back to the user, who
         // may try again or reject it.
         await this.paymentRequestsRepository.save({
           ...request,
           status: PaymentRequestStatus.pending,
-          source: null,
           feeDuffs: null,
-          transactions: [],
+          transaction: null,
           error: e.message
         })
 
         throw e
       }
 
-      // Written before any of it reaches the network: from here on a repeat
-      // sends these very transactions rather than signing new ones.
+      // Written before it reaches the network: from here on a repeat sends this
+      // very transaction rather than signing a new one.
       await this.paymentRequestsRepository.save(claimed)
 
-      return { request: await this.send(route, claimed, context) }
+      return { request: await this.sendRecordedTransaction(claimed, context.wallet) }
     })
   }
 
-  private async send (route: PaymentRoute, request: PaymentRequest, context: PaymentRouteContext): Promise<PaymentRequest> {
+  private async sendRecordedTransaction (request: PaymentRequest, wallet: Wallet): Promise<PaymentRequest> {
     try {
-      const outcome = await route.send(request, context)
+      const transaction = request.transaction
+
+      if (transaction == null || !/^[0-9a-f]{64}$/i.test(transaction.txid) ||
+          typeof transaction.hex !== 'string' || !/^(?:[0-9a-f]{2})+$/i.test(transaction.hex)) {
+        throw new Error(`Payment request ${request.id} has no signed Core transaction to send`)
+      }
+
+      // Always send the recorded bytes, including after an interrupted attempt.
+      try {
+        await this.coreSpend.rebroadcast(transaction.txid, transaction.hex)
+      } catch (e) {
+        // An unavailable explorer cannot prove that the payment was never sent.
+        const conflict = await findConflictingSpend(this.coreExplorer, transaction.txid, transaction.hex, wallet.network)
+          .catch(() => null)
+
+        if (conflict != null) {
+          throw new PaymentNotSentError(
+            `Transaction ${transaction.txid} can never confirm: transaction ${conflict} has spent one of its inputs. Nothing was paid`
+          )
+        }
+
+        throw e
+      }
 
       const completed: PaymentRequest = {
         ...request,
@@ -158,8 +198,7 @@ export class ApprovePaymentRequestHandler implements APIHandler {
           id: request.id,
           address: request.address,
           amountDuffs: request.amountDuffs,
-          delivery: outcome.delivery,
-          transactions: outcome.transactions
+          txid: transaction.txid
         },
         error: null
       }
@@ -170,7 +209,7 @@ export class ApprovePaymentRequestHandler implements APIHandler {
     } catch (e) {
       // Never paid and never will be: that is final. Anything else may still
       // have reached the network, so the request stays processing, where a
-      // repeat sends the same transactions again.
+      // repeat sends the same transaction again.
       await this.paymentRequestsRepository.save({
         ...request,
         status: e instanceof PaymentNotSentError ? PaymentRequestStatus.failed : PaymentRequestStatus.processing,
@@ -195,7 +234,7 @@ export class ApprovePaymentRequestHandler implements APIHandler {
 
   // The request's own wallet, read through its own scope so that nothing the
   // payment touches follows a wallet or network switch.
-  private async loadContext (request: PaymentRequest): Promise<PaymentRouteContext> {
+  private async loadContext (request: PaymentRequest): Promise<{ wallet: Wallet, walletRepository: WalletRepository }> {
     const walletRepository = this.walletRepository.forScope({ network: request.network, walletId: request.walletId })
     const wallet = await walletRepository.getCurrent()
 
@@ -209,10 +248,6 @@ export class ApprovePaymentRequestHandler implements APIHandler {
   validatePayload (payload: ApprovePaymentRequestPayload): string | null {
     if (typeof payload?.id !== 'string' || payload.id.length === 0) {
       return 'id must be a non-empty string'
-    }
-
-    if (!SOURCES.includes(payload.source)) {
-      return `source must be one of ${SOURCES.join(', ')}`
     }
 
     if (typeof payload.confirmedFeeDuffs !== 'string' || !/^\d+$/.test(payload.confirmedFeeDuffs)) {

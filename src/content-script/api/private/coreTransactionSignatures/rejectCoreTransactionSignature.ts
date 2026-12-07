@@ -19,17 +19,19 @@ export class RejectCoreTransactionSignatureHandler implements APIHandler {
   async handle (event: EventData): Promise<CoreTransactionSignature> {
     const payload: RejectCoreTransactionSignaturePayload = event.payload
 
-    const request = await this.coreTransactionSignaturesRepository.getById(payload.id)
+    return await this.coreTransactionSignaturesRepository.withLock(payload.id, async () => {
+      const request = await this.coreTransactionSignaturesRepository.getById(payload.id)
 
-    if (request == null) {
-      throw new Error(`Transaction signature request ${payload.id} not found`)
-    }
+      if (request == null) {
+        throw new Error(`Transaction signature request ${payload.id} not found`)
+      }
 
-    if (request.status !== CoreTransactionSignatureStatus.pending) {
-      throw new Error(`Transaction signature request ${payload.id} is already ${request.status}`)
-    }
+      if (request.status !== CoreTransactionSignatureStatus.pending) {
+        throw new Error(`Transaction signature request ${payload.id} is already ${request.status}`)
+      }
 
-    return await this.coreTransactionSignaturesRepository.resolve(payload.id, CoreTransactionSignatureStatus.rejected)
+      return await this.coreTransactionSignaturesRepository.resolve(payload.id, CoreTransactionSignatureStatus.rejected)
+    })
   }
 
   validatePayload (payload: RejectCoreTransactionSignaturePayload): null | string {

@@ -17,17 +17,19 @@ export class RejectAddressRequestHandler implements APIHandler {
   async handle (event: EventData): Promise<AddressRequest> {
     const payload: RejectAddressRequestPayload = event.payload
 
-    const request = await this.addressRequestsRepository.getById(payload.id)
+    return await this.addressRequestsRepository.withLock(payload.id, async () => {
+      const request = await this.addressRequestsRepository.getById(payload.id)
 
-    if (request == null) {
-      throw new Error(`Address request ${payload.id} not found`)
-    }
+      if (request == null) {
+        throw new Error(`Address request ${payload.id} not found`)
+      }
 
-    if (request.status !== AddressRequestStatus.pending) {
-      throw new Error(`Address request ${payload.id} is already ${request.status}`)
-    }
+      if (request.status !== AddressRequestStatus.pending) {
+        throw new Error(`Address request ${payload.id} is already ${request.status}`)
+      }
 
-    return await this.addressRequestsRepository.resolve(payload.id, AddressRequestStatus.rejected)
+      return await this.addressRequestsRepository.resolve(payload.id, AddressRequestStatus.rejected)
+    })
   }
 
   validatePayload (payload: RejectAddressRequestPayload): null | string {

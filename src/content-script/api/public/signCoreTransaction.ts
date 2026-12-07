@@ -42,11 +42,12 @@ export class SignCoreTransactionHandler implements PublicAPIHandler {
     const repository = this.coreTransactionSignaturesRepository.forScope({ network: wallet.network, walletId: wallet.walletId })
 
     const hex = payload.hex.toLowerCase()
-    const id = coreTransactionSignatureId(context.origin, hex)
+    const id = coreTransactionSignatureId(context.origin, hex, payload.attemptId)
 
     let request = await repository.getById(id)
 
     if (request == null) {
+      if (payload.poll === true) throw new Error(`Transaction signature request ${id} not found`)
       request = await repository.create(id, context.origin, hex)
     }
 
@@ -69,6 +70,14 @@ export class SignCoreTransactionHandler implements PublicAPIHandler {
     // means these are not transaction bytes at all.
     if (!/^[0-9a-fA-F]+$/.test(payload.hex) || payload.hex.length % 2 !== 0) {
       return 'hex must be an even number of hexadecimal characters'
+    }
+
+    if (payload.attemptId !== undefined && (typeof payload.attemptId !== 'string' || !/^[0-9a-f]{32}$/.test(payload.attemptId))) {
+      return 'attemptId must be a string of 32 lowercase hexadecimal characters'
+    }
+
+    if (payload.poll !== undefined && typeof payload.poll !== 'boolean') {
+      return 'poll must be a boolean'
     }
 
     return null
