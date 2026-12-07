@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dash Extension · Тестовая dApp</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Тестовая dApp для Dash Extension</h1>
+    <p id="extension-status" role="status">Проверяем, доступно ли расширение…</p>
+  </header>
+
+  <main>
+    <div class="scenarios">
+      <section aria-labelledby="connection-title">
+        <h2 id="connection-title">Подключение и баланс</h2>
+        <p>Для повторного показа окна подключения удалите разрешение для этого сайта в Connected Websites.</p>
+        <div class="actions">
+          <button id="connect" type="button">Подключить кошелёк</button>
+          <button id="balance" type="button">Прочитать баланс</button>
+        </div>
+      </section>
+
+      <section aria-labelledby="addresses-title">
+        <h2 id="addresses-title">Выдача L1-адресов</h2>
+        <p>Подключите кошелёк, затем запросите адрес для получения или отправки. Ответ появится в журнале. Для выбора адресов отправки в кошельке должен быть доступный баланс DASH.</p>
+        <p id="address-status" hidden>Обновите сборку расширения, чтобы открыть новые окна выдачи адресов.</p>
+        <div class="actions">
+          <button data-address-type="receive" type="button" disabled>Запросить адрес для получения</button>
+          <button data-address-type="send" type="button" disabled>Запросить адреса для отправки</button>
+        </div>
+      </section>
+
+      <form id="message" aria-labelledby="message-title">
+        <h2 id="message-title">Подпись сообщения</h2>
+        <label>Адрес подписи <input name="address" list="granted-addresses" required></label>
+        <label>Сообщение <textarea name="message" rows="3" maxlength="4096" required></textarea></label>
+        <div class="actions">
+          <button type="submit">Запросить подпись сообщения</button>
+          <button id="new-message" class="secondary" type="button">Новое сообщение</button>
+        </div>
+      </form>
+
+      <form id="transaction" aria-labelledby="transaction-title">
+        <h2 id="transaction-title">Подпись Core-транзакции</h2>
+        <p>Подписанный HEX появится в журнале. Стенд его никуда не отправляет.</p>
+        <label>Неподписанный HEX <textarea id="hex" name="hex" rows="4" spellcheck="false" required></textarea></label>
+        <div class="actions">
+          <button type="submit">Запросить подпись транзакции</button>
+          <button type="button" id="invalid-transaction" class="secondary">Подставить HEX без входов</button>
+        </div>
+      </form>
+
+      <details>
+        <summary>Собрать неподписанную testnet-транзакцию</summary>
+        <form id="builder">
+          <p>Запросите адреса для отправки, затем нажмите «Найти UTXO». Стенд подставит txid, индекс и сумму выхода с одного из выбранных адресов. Поля можно заполнить и вручную.</p>
+          <label>Txid UTXO <input name="txid" pattern="[0-9a-fA-F]{64}" spellcheck="false" required></label>
+          <div class="field-pair">
+            <label>Индекс выхода (vout) <input name="vout" inputmode="numeric" pattern="[0-9]+" value="0" required></label>
+            <label>Сумма UTXO, duffs <input name="inputDuffs" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
+          </div>
+          <label>Адрес получателя (testnet P2PKH) <input name="recipient" list="granted-addresses" required></label>
+          <label>Адрес сдачи (testnet P2PKH) <input name="change" list="granted-addresses"></label>
+          <div class="field-pair">
+            <label>Получатель, duffs <input name="amountDuffs" inputmode="numeric" pattern="[1-9][0-9]*" value="10000" required></label>
+            <label>Комиссия, duffs <input name="feeDuffs" inputmode="numeric" pattern="[1-9][0-9]*" value="1000" required></label>
+          </div>
+          <div class="actions">
+            <button class="secondary" id="find-utxo" type="button" disabled>Найти UTXO</button>
+            <button class="secondary" type="submit">Собрать HEX</button>
+          </div>
+        </form>
+      </details>
+
+      <form id="payment" aria-labelledby="payment-title">
+        <h2 id="payment-title">Оплата на адрес</h2>
+        <p>Подтверждение отправит настоящий testnet-платёж. Можно отправить на свой адрес для получения.</p>
+        <label>Адрес получателя <input name="address" list="granted-addresses" required></label>
+        <label>Откуда списать
+          <select name="fromAddress" aria-describedby="payment-source-hint">
+            <option value="">Автоматически из баланса кошелька</option>
+          </select>
+        </label>
+        <p id="payment-source-hint">Запросите адреса для отправки, чтобы выбрать один из них для платежа.</p>
+        <label>Сумма, duffs <input name="amountDuffs" inputmode="numeric" pattern="[1-9][0-9]*" value="10000" required></label>
+        <button type="submit" id="pay" disabled>Запросить testnet-платёж</button>
+      </form>
+      <datalist id="granted-addresses"></datalist>
+    </div>
+
+    <aside>
+      <div class="log-heading">
+        <h2>Журнал API</h2>
+        <button type="button" id="clear-log" class="secondary">Очистить</button>
+      </div>
+      <div id="log" aria-live="polite" role="log"></div>
+      <template id="entry">
+        <article>
+          <h3></h3>
+          <pre></pre>
+          <button type="button" class="secondary" data-copy hidden>Копировать подписанный HEX</button>
+        </article>
+      </template>
+    </aside>
+  </main>
+</body>
+</html>

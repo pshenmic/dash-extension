@@ -1,0 +1,51 @@
+:root {
+  color-scheme: light;
+  font: 16px/1.55 system-ui, sans-serif;
+  background: #f4f7fa;
+  color: #142b3d;
+  accent-color: #005c99;
+}
+
+body {
+  box-sizing: border-box;
+  max-width: 76rem;
+  margin: auto;
+  padding: clamp(1rem, 4vw, 3.5rem);
+}
+
+header { margin-bottom: 2rem; }
+h1 { margin: 0; font-size: clamp(1.8rem, 4vw, 2.8rem); line-height: 1.1; letter-spacing: -.04em; }
+h2 { margin: 0; font-size: 1.2rem; line-height: 1.25; }
+p { margin: 0; color: #405569; }
+header p { margin-top: .6rem; }
+
+main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.scenarios, form { display: grid; gap: .85rem; }
+form, section, aside, details { background: white; border: 1px solid #d4e0ea; border-radius: 1rem; padding: 1rem; }
+section { display: grid; gap: .7rem; }
+details form { border: 0; padding: 0; margin-top: 1rem; }
+summary { cursor: pointer; font-weight: 650; }
+
+label { display: grid; gap: .3rem; font-weight: 550; font-size: .94rem; min-width: 0; }
+input, select, textarea { box-sizing: border-box; width: 100%; min-width: 0; font: inherit; color: inherit; border: 1px solid #879eaf; background: #fbfdff; border-radius: .5rem; padding: .55rem .65rem; }
+textarea { resize: vertical; }
+.field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.actions, .log-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.log-heading { justify-content: space-between; }
+button { justify-self: start; font: inherit; font-size: .9rem; font-weight: 650; color: white; background: #005c99; border: 1px solid transparent; border-radius: .5rem; padding: .55rem .8rem; cursor: pointer; }
+button:hover:not(:disabled) { filter: brightness(.9); }
+button:disabled { opacity: .55; cursor: default; }
+.secondary { color: #124467; background: #e8f1f8; }
+:focus-visible { outline: 3px solid #006cab; outline-offset: 3px; }
+article { margin-top: .9rem; border-top: 1px solid #d4e0ea; padding-top: .9rem; }
+article h3 { margin: 0; font-size: 1rem; }
+article[data-error] h3 { color: #982a35; }
+pre { margin: .4rem 0; font-size: .85rem; max-height: 20rem; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
+
+@media (max-width: 44rem) {
+  main { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 28rem) {
+  .field-pair { grid-template-columns: 1fr; }
+}
