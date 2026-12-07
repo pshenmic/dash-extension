@@ -55,6 +55,10 @@ import { GetCoreTransactionSignatureResponse } from './messages/response/GetCore
 import { ApproveCoreTransactionSignaturePayload } from './messages/payloads/ApproveCoreTransactionSignaturePayload'
 import { RejectCoreTransactionSignaturePayload } from './messages/payloads/RejectCoreTransactionSignaturePayload'
 import { CoreTransactionSignature } from './CoreTransactionSignature'
+import { GetMessageSignaturePayload } from './messages/payloads/GetMessageSignaturePayload'
+import { ApproveMessageSignaturePayload } from './messages/payloads/ApproveMessageSignaturePayload'
+import { RejectMessageSignaturePayload } from './messages/payloads/RejectMessageSignaturePayload'
+import { MessageSignature } from './MessageSignature'
 import { WithdrawShieldedToCoreResponse } from './messages/response/WithdrawShieldedToCoreResponse'
 import { GetPlatformAddressesResponse } from './messages/response/GetPlatformAddressesResponse'
 import { GetPlatformAddressesInfosPayload } from './messages/payloads/GetPlatformAddressesInfosPayload'
@@ -812,6 +816,26 @@ export class PrivateAPIClient {
     const payload: RejectCoreTransactionSignaturePayload = { id }
 
     return await this._rpcCall(MessagingMethods.REJECT_CORE_TRANSACTION_SIGNATURE, payload)
+  }
+
+  // The approval screen for a signature a website asked for: read it, then
+  // sign it with the address's key or turn it down.
+  async getMessageSignature (id: string): Promise<MessageSignature> {
+    const payload: GetMessageSignaturePayload = { id }
+
+    return await this._rpcCall(MessagingMethods.GET_MESSAGE_SIGNATURE, payload)
+  }
+
+  async approveMessageSignature (id: string, password: string): Promise<MessageSignature> {
+    const payload: ApproveMessageSignaturePayload = { id, password }
+
+    return await this._rpcCall(MessagingMethods.APPROVE_MESSAGE_SIGNATURE, payload)
+  }
+
+  async rejectMessageSignature (id: string): Promise<MessageSignature> {
+    const payload: RejectMessageSignaturePayload = { id }
+
+    return await this._rpcCall(MessagingMethods.REJECT_MESSAGE_SIGNATURE, payload)
   }
 
   async _rpcCall<T>(method: string, payload?: object, timeoutMs: number = MESSAGING_TIMEOUT): Promise<T> {

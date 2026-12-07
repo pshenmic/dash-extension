@@ -51,6 +51,24 @@ How much the wallet holds on Core. It is named after the layer because the walle
 `balance` is a string because `bigint` does not cross the messaging boundary; parse it with `BigInt(...)`. It covers the wallet's whole Core account, not one address, and the explorer indexes the mempool, so a payment made a moment ago is already in it.
 
 Nothing else about the wallet comes back: the transaction count, the used addresses and the explorer's next free index stay inside the extension.
+## `signer.signMessage()`
+
+```ts
+signMessage (message: string, address: string): Promise<MessageSignatureResult>
+
+interface MessageSignatureResult {
+  signature: string // base64
+  address: string   // the address it was made with
+}
+```
+
+Asks the user to sign a message with the key of one of the wallet's Core addresses, proving they hold it. Opens an approval popup and polls every 500 ms until they decide, the same way connecting does.
+
+The signature is the Dash standard message format: the same bytes `signmessage` produces in Dash Core. Verify it as you would any Dash signed message - `verifymessage`, or recovering the signer and comparing the address - against the message exactly as you sent it. The magic prefix that format carries is a domain separator: no transaction hashes anything starting with it, so this method cannot be talked into signing a payment.
+
+The address must be one the wallet derives; anything else is refused when the user approves. Put your own challenge in the message: the format has no room for the origin, so nothing else stops a signature being shown to another site.
+
+**Rejects** with `Message signing was rejected` if the user says no or closes the popup, and a timeout error after 3 minutes.
 
 ## `signer.signCoreTransaction()`
 
@@ -242,6 +260,8 @@ A failed request produces a `response` message with `payload: null` and the reas
 | `No wallet loaded in the extension` | The user has no wallet |
 | `State transition has no owner identity to check the connection against` | For example, an identity creation transition |
 | `State transition owner <id> is not granted to this application` | The owner isn't a granted identity |
+| `Message is too long: <n> characters, maximum <max>` | The message is past what the approval screen will show |
+| `Core address <address> is not one of this wallet's own addresses` | `signMessage` named an address the wallet does not derive |
 
 ## Internal API
 

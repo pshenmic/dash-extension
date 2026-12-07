@@ -10,6 +10,7 @@ import { GetTransferStatusPayload } from './messages/payloads/GetTransferStatusP
 import { CancelTransferRequestPayload } from './messages/payloads/CancelTransferRequestPayload'
 import { PaymentRequestView } from './PaymentRequest'
 import { SignCoreTransactionResponse } from './messages/response/SignCoreTransactionResponse'
+import { SignMessageResponse } from './messages/response/SignMessageResponse'
 import { generateRandomHex } from '../utils/random'
 
 export class PublicAPIClient {
@@ -55,6 +56,10 @@ export class PublicAPIClient {
 
   async signCoreTransaction (hex: string): Promise<SignCoreTransactionResponse> {
     return await this._rpcCall(MessagingMethods.SIGN_CORE_TRANSACTION, { hex })
+  }
+
+  async signMessage (message: string, address: string): Promise<SignMessageResponse> {
+    return await this._rpcCall(MessagingMethods.SIGN_MESSAGE, { message, address })
   }
 
   async _rpcCall<T>(method: string, payload?: object): Promise<T> {

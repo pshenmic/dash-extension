@@ -54,6 +54,20 @@ export interface StateTransitionsStoreSchema {
   [hash: string]: StateTransitionStoreSchema
 }
 
+// A message a website asked this wallet to sign, one storage key each.
+export interface MessageSignatureStoreSchema {
+  id: string
+  origin: string
+  message: string
+  // Core address of the wallet whose key signs.
+  address: string
+  status: string
+  signature: string | null
+  error: string | null
+  createdAt: number
+  resolvedAt: number | null
+}
+
 // A transaction a website asked this wallet to sign, one storage key each.
 export interface CoreTransactionSignatureStoreSchema {
   id: string
