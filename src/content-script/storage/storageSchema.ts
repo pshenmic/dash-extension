@@ -54,6 +54,19 @@ export interface StateTransitionsStoreSchema {
   [hash: string]: StateTransitionStoreSchema
 }
 
+// A transaction a website asked this wallet to sign, one storage key each.
+export interface CoreTransactionSignatureStoreSchema {
+  id: string
+  origin: string
+  hex: string
+  status: string
+  signedHex: string | null
+  txid: string | null
+  error: string | null
+  createdAt: number
+  resolvedAt: number | null
+}
+
 export interface StateTransitionStoreSchema {
   unsignedHash: string
   signedHash: string | null

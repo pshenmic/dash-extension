@@ -11,6 +11,8 @@ import { RequestTransferHandler } from './public/requestTransfer'
 import { GetTransferStatusHandler } from './public/getTransferStatus'
 import { CancelTransferRequestHandler } from './public/cancelTransferRequest'
 import { PaymentRequestsRepository } from '../repository/PaymentRequestsRepository'
+import { SignCoreTransactionHandler } from './public/signCoreTransaction'
+import { CoreTransactionSignaturesRepository } from '../repository/CoreTransactionSignaturesRepository'
 import { IdentitiesRepository } from '../repository/IdentitiesRepository'
 import { WalletRepository } from '../repository/WalletRepository'
 import { StateTransitionsRepository } from '../repository/StateTransitionsRepository'
@@ -38,6 +40,7 @@ export class PublicAPI {
   walletRepository: WalletRepository
   stateTransitionsRepository: StateTransitionsRepository
   paymentRequestsRepository: PaymentRequestsRepository
+  coreTransactionSignaturesRepository: CoreTransactionSignaturesRepository
 
   handlers: {
     [key: string]: PublicAPIHandler
@@ -54,6 +57,7 @@ export class PublicAPI {
     this.walletRepository = new WalletRepository(storageAdapter, identitiesRepository)
     this.stateTransitionsRepository = new StateTransitionsRepository(storageAdapter)
     this.paymentRequestsRepository = new PaymentRequestsRepository(storageAdapter)
+    this.coreTransactionSignaturesRepository = new CoreTransactionSignaturesRepository(storageAdapter)
 
     this.handlers = {
       [MessagingMethods.CONNECT_APP]: new ConnectAppHandler(appConnectRepository, identitiesRepository, this.walletRepository, storageAdapter),
@@ -61,7 +65,8 @@ export class PublicAPI {
       [MessagingMethods.GET_CORE_BALANCE]: new GetCoreBalanceHandler(readCoreBalance, storageAdapter),
       [MessagingMethods.REQUEST_TRANSFER]: new RequestTransferHandler(this.paymentRequestsRepository, this.walletRepository),
       [MessagingMethods.GET_TRANSFER_STATUS]: new GetTransferStatusHandler(this.paymentRequestsRepository, this.walletRepository),
-      [MessagingMethods.CANCEL_TRANSFER_REQUEST]: new CancelTransferRequestHandler(this.paymentRequestsRepository)
+      [MessagingMethods.CANCEL_TRANSFER_REQUEST]: new CancelTransferRequestHandler(this.paymentRequestsRepository),
+      [MessagingMethods.SIGN_CORE_TRANSACTION]: new SignCoreTransactionHandler(this.coreTransactionSignaturesRepository, this.walletRepository)
     }
   }
 
