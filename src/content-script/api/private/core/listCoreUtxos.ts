@@ -8,8 +8,8 @@ import { ListCoreUtxosResponse } from '../../../../types/messages/response/ListC
 // would pick from and what the balance counts, down to the same outputs: all
 // three read the wallet through CoreUtxosService.
 //
-// An output named here is also what the caller passes to REGISTER_IDENTITY or
-// TOP_UP_IDENTITY to fund an asset lock with the wallet's own coins.
+// An output named here is also what the caller passes to TOP_UP_IDENTITY to
+// fund an asset lock with the wallet's own coins.
 export class ListCoreUtxosHandler implements APIHandler {
   walletRepository: WalletRepository
   coreUtxos: CoreUtxosService

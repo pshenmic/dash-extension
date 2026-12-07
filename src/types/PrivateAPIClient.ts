@@ -110,8 +110,6 @@ import { RemoveWalletPayload } from './messages/payloads/RemoveWalletPayload'
 import { RequestAssetLockFundingAddressResponse } from './messages/response/RequestAssetLockFundingAddressResponse'
 import { RequestTopUpFundingAddressResponse } from './messages/response/RequestTopUpFundingAddressResponse'
 import { RequestTopUpFundingAddressPayload } from './messages/payloads/RequestTopUpFundingAddressPayload'
-import { RegisterIdentityPayload } from './messages/payloads/RegisterIdentityPayload'
-import { RegisterIdentityResponse } from './messages/response/RegisterIdentityResponse'
 import { TopUpIdentityPayload } from './messages/payloads/TopUpIdentityPayload'
 import { TopUpIdentityResponse } from './messages/response/TopUpIdentityResponse'
 import { GetSettingsResponse } from './messages/response/GetSettingsResponse'
@@ -440,24 +438,6 @@ export class PrivateAPIClient {
       MessagingMethods.REQUEST_TOP_UP_FUNDING_ADDRESS,
       payload
     )
-  }
-
-  async registerIdentity (
-    assetLockFundingAddress: string,
-    assetLockFundingTxid: string,
-    password: string,
-    walletId?: string,
-    network?: NetworkType
-  ): Promise<RegisterIdentityResponse> {
-    const payload: RegisterIdentityPayload = {
-      assetLockFundingAddress,
-      assetLockFundingTxid,
-      password,
-      walletId,
-      network
-    }
-
-    return await this._rpcCall(MessagingMethods.REGISTER_IDENTITY, payload, BLOCKCHAIN_MESSAGING_TIMEOUT)
   }
 
   async topUpIdentity (

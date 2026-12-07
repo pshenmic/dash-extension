@@ -34,6 +34,9 @@ import { isIdentityNotFoundError } from '../../../../utils/isIdentityNotFoundErr
 import { WalletType } from '../../../../types/WalletType'
 import { TXID_HEX_LENGTH, IDENTITY_INDEX_SCAN_LIMIT, REGISTRATION_CONFIRM_TIMEOUT_MS } from '../../../../constants'
 
+// The Platform half of REGISTER_IDENTITY_FROM_WALLET: build the asset lock from
+// a deposit already on L1 and create the identity from it. It is not served as
+// a method of its own, so a registration has one entry point.
 export class RegisterIdentityHandler implements APIHandler {
   walletRepository: WalletRepository
   identitiesRepository: IdentitiesRepository
