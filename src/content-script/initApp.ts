@@ -16,9 +16,8 @@ import { GetCoreBalanceResponse } from '../types/messages/response/GetCoreBalanc
  * and that needs `crossOriginIsolated`. A content script shares the website's
  * document, so it never has it, and the allocation throws.
  *
- * The public API still owns all of its business logic. The only thing it asks
- * the offscreen backend for is a decode: a serialized transition in, its owner
- * and unsigned hash out.
+ * The public API owns website authorization and response filtering. It asks
+ * the offscreen backend to decode transitions and read the Core balance.
  */
 export async function initApp (): Promise<void> {
   const extensionStorageAdapter = new ExtensionStorageAdapter()
@@ -55,13 +54,13 @@ export async function initApp (): Promise<void> {
   // The balance of the whole account, summed from the explorer's gap scan over
   // the Core xpub - neither of which this scope can touch. Only the total is
   // handed to the public layer.
-  const readWalletBalance = async (): Promise<{ balance: string }> => {
+  const readCoreBalance = async (): Promise<{ balance: string }> => {
     const { balance }: GetCoreBalanceResponse = await askBackend(MessagingMethods.GET_CORE_BALANCE)
 
     return { balance }
   }
 
-  const publicAPI = new PublicAPI(extensionStorageAdapter, inspectStateTransition, readWalletBalance)
+  const publicAPI = new PublicAPI(extensionStorageAdapter, inspectStateTransition, readCoreBalance)
 
   publicAPI.listen()
 

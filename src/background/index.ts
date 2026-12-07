@@ -25,7 +25,7 @@ const OFFSCREEN_PATH = 'offscreen.html'
 const storage = new ExtensionStorageAdapter()
 
 // Request id -> the response channel of the content script waiting on it. A
-// codec call is a decode, so an entry whose reply never lands is dropped
+// backend call is bounded, so an entry whose reply never lands is dropped
 // rather than held for the worker's lifetime.
 const pendingBackendCalls = new Map<string, (response: EventData) => void>()
 const CALL_REPLY_TIMEOUT = 60 * 1000
@@ -129,7 +129,7 @@ ext.runtime.onMessage.addListener((data: any, sender, sendResponse) => {
   // Our own forwarded copy comes back around on the shared bus — don't re-forward.
   if (event.target === 'offscreen') return
 
-  // A decode the content script asked the backend for. The reply is matched by
+  // A backend operation requested by the content script. The reply is matched by
   // id when the offscreen document broadcasts it.
   if (event.target === 'codec') {
     pendingBackendCalls.set(event.id, sendResponse)

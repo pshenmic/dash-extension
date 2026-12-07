@@ -29,6 +29,15 @@ export interface FundedCoreAddress {
   index: number
 }
 
+// One of the wallet's own addresses that holds coins, as the choice offered
+// when a website asks where to spend from.
+export interface FundedCoreAddress {
+  address: string
+  balanceDuffs: bigint
+  chain: CoreAddressChain
+  index: number
+}
+
 /**
  * One answer to "what does this wallet have on L1 right now", shared by the
  * UTXO list, the balance, the fee estimate and the send, so that none of them

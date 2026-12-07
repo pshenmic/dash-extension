@@ -16,7 +16,8 @@ import { InspectStateTransitionHandler } from './inspectStateTransition'
  * Two handler tables share the transport. `internalHandlers` are calls the
  * content script needs from an extension page — today only the transition
  * decode that keeps the public layer SDK-free — and answer without the wallet.
- * Everything else is a wallet call from an extension page, served by PrivateAPI.
+ * Other calls are served by PrivateAPI, including Core balance reads requested
+ * by the content script after website authorization.
  */
 export function attachMessaging (backend: Promise<PrivateAPI>): void {
   const internalAPI = new MessageDispatcher({
