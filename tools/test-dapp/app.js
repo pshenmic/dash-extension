@@ -47,11 +47,11 @@ function updateAvailability () {
   const requestingAddress = addressButtons.some(button => state.pending.has(button))
   const findingUtxo = state.pending.has(findUtxoButton)
   const paying = state.pending.has(payButton)
-  const networkLabel = state.network == null ? '.' : ` · сеть при последнем чтении: ${state.network}`
+  const networkLabel = state.network == null ? '.' : ` · last reported network: ${state.network}`
 
   extensionStatus.textContent = available
-    ? `Расширение доступно${networkLabel}`
-    : 'Расширение не найдено. Загрузите сборку dist в Chrome и обновите страницу.'
+    ? `Extension detected${networkLabel}`
+    : 'Extension not detected. Load the dist folder as an unpacked extension in Chrome, then reload this page.'
   addressStatus.hidden = !available || supportsAddressRequests
 
   for (const button of extensionButtons) {
@@ -103,7 +103,7 @@ function newMessage () {
 function createLogEntry (title) {
   const row = entryTemplate.content.firstElementChild.cloneNode(true)
   row.querySelector('h3').textContent = title
-  row.querySelector('pre').textContent = 'Ожидание ответа…'
+  row.querySelector('pre').textContent = 'Waiting for a response...'
   log.prepend(row)
   return row
 }
@@ -117,9 +117,9 @@ function showResult (row, result) {
   copyButton.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(result.signedHex)
-      copyButton.textContent = 'HEX скопирован'
+      copyButton.textContent = 'HEX copied'
     } catch {
-      copyButton.textContent = 'Выделите HEX в журнале'
+      copyButton.textContent = 'Select the HEX in the log'
     }
   })
 }
@@ -186,12 +186,12 @@ async function requestPayment ({ address, amountDuffs, fromAddress }) {
   const extension = window.dashPlatformExtension
   const { network } = await readCoreBalance(extension.signer)
   if (network !== 'testnet') {
-    throw new Error('Для этого стенда платежи доступны только в testnet.')
+    throw new Error('This test dApp supports payments only on testnet.')
   }
 
   const recipient = address.trim()
   if (!testnetAddressPrefix.test(recipient)) {
-    throw new Error('Укажите Core-адрес получателя в testnet.')
+    throw new Error('Enter a testnet Core address for the recipient.')
   }
 
   const payment = { address: recipient, amountDuffs }
@@ -238,8 +238,8 @@ onSubmit(messageForm, 'signer.signMessage()', ({ message, address }) =>
 onSubmit(transactionForm, 'signer.signCoreTransaction()', ({ hex }) =>
   window.dashPlatformExtension.signer.signCoreTransaction(hex.trim()))
 onSubmit(paymentForm, 'requestTransfer()', requestPayment)
-onSubmit(builderForm, 'Сборка неподписанной транзакции', buildUnsignedTransaction)
-onClick(findUtxoButton, 'Поиск Testnet UTXO', findUtxo)
+onSubmit(builderForm, 'Build unsigned transaction', buildUnsignedTransaction)
+onClick(findUtxoButton, 'Find testnet UTXO', findUtxo)
 
 document.querySelector('#new-message').addEventListener('click', newMessage)
 document.querySelector('#invalid-transaction').addEventListener('click', () => {

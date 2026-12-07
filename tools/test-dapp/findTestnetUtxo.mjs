@@ -4,13 +4,13 @@ const explorer = 'https://testnet.dashscan.pshenmic.dev/addresses/utxo'
 
 export async function findTestnetUtxo ({ addresses, amountDuffs, feeDuffs }, fetchOutputs = fetch) {
   if (!Array.isArray(addresses) || addresses.length === 0) {
-    throw new Error('Подключите testnet-кошелёк и разрешите доступ хотя бы к одному L1-адресу.')
+    throw new Error('Connect a testnet wallet and share at least one L1 sending address.')
   }
 
   const sendAddresses = [...new Set(addresses)]
-  for (const address of sendAddresses) testnetOutput(1n, address, 'Выданный адрес')
+  for (const address of sendAddresses) testnetOutput(1n, address, 'Shared sending address')
 
-  const target = readDuffs(amountDuffs, 'Сумма получателя') + readDuffs(feeDuffs, 'Комиссия')
+  const target = readDuffs(amountDuffs, 'Recipient amount') + readDuffs(feeDuffs, 'Fee')
   let match
 
   for (let offset = 0; offset < sendAddresses.length; offset += 20) {
@@ -18,10 +18,10 @@ export async function findTestnetUtxo ({ addresses, amountDuffs, feeDuffs }, fet
     const url = new URL(explorer)
     url.searchParams.set('addresses', [...batch].join(','))
     const response = await fetchOutputs(url, { signal: AbortSignal.timeout(8000), redirect: 'error' }).catch(() => null)
-    if (response == null || !response.ok) throw new Error('Не удалось загрузить UTXO из Testnet Dashscan. Повторите поиск.')
+    if (response == null || !response.ok) throw new Error('Could not load UTXOs from Testnet Dashscan. Try again.')
 
     const outputs = await response.json()
-    if (!Array.isArray(outputs)) throw new Error('Testnet Dashscan вернул неожиданный ответ.')
+    if (!Array.isArray(outputs)) throw new Error('Testnet Dashscan returned an unexpected response.')
     for (const { prevTxHash, vOutIndex, amount, address } of outputs) {
       if (!batch.has(address) || typeof prevTxHash !== 'string' || !/^[\da-f]{64}$/i.test(prevTxHash)) continue
       if (!/^\d{1,10}$/.test(String(vOutIndex)) || Number(vOutIndex) >= 0xffffffff) continue
@@ -36,6 +36,6 @@ export async function findTestnetUtxo ({ addresses, amountDuffs, feeDuffs }, fet
     }
   }
 
-  if (match == null) throw new Error('На выданных адресах нет одного подтверждённого UTXO на эту сумму с комиссией. Уменьшите сумму или пополните один из адресов в Testnet.')
+  if (match == null) throw new Error('No single confirmed UTXO on the shared addresses covers the amount and fee. Reduce the amount or fund one of the addresses on testnet.')
   return match
 }

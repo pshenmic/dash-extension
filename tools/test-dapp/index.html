@@ -1,108 +1,108 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Dash Extension · Тестовая dApp</title>
+  <title>Dash Extension Test dApp</title>
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
   <header>
-    <h1>Тестовая dApp для Dash Extension</h1>
-    <p id="extension-status" role="status">Проверяем, доступно ли расширение…</p>
+    <h1>Dash Extension Test dApp</h1>
+    <p id="extension-status" role="status">Checking for the extension...</p>
   </header>
 
   <main>
     <div class="scenarios">
       <section aria-labelledby="connection-title">
-        <h2 id="connection-title">Подключение и баланс</h2>
-        <p>Для повторного показа окна подключения удалите разрешение для этого сайта в Connected Websites.</p>
+        <h2 id="connection-title">Connection and balance</h2>
+        <p>To reopen the connection dialog, remove this site from Connected Websites.</p>
         <div class="actions">
-          <button id="connect" type="button">Подключить кошелёк</button>
-          <button id="balance" type="button">Прочитать баланс</button>
+          <button id="connect" type="button">Connect wallet</button>
+          <button id="balance" type="button">Read balance</button>
         </div>
       </section>
 
       <section aria-labelledby="addresses-title">
-        <h2 id="addresses-title">Выдача L1-адресов</h2>
-        <p>Подключите кошелёк, затем запросите адрес для получения или отправки. Ответ появится в журнале. Для выбора адресов отправки в кошельке должен быть доступный баланс DASH.</p>
-        <p id="address-status" hidden>Обновите сборку расширения, чтобы открыть новые окна выдачи адресов.</p>
+        <h2 id="addresses-title">L1 address requests</h2>
+        <p>Connect your wallet, then request a receiving or sending address. The response appears in the log. You need a spendable DASH balance to select sending addresses.</p>
+        <p id="address-status" hidden>Update the extension to a build that supports address requests.</p>
         <div class="actions">
-          <button data-address-type="receive" type="button" disabled>Запросить адрес для получения</button>
-          <button data-address-type="send" type="button" disabled>Запросить адреса для отправки</button>
+          <button data-address-type="receive" type="button" disabled>Request receiving address</button>
+          <button data-address-type="send" type="button" disabled>Request sending addresses</button>
         </div>
       </section>
 
       <form id="message" aria-labelledby="message-title">
-        <h2 id="message-title">Подпись сообщения</h2>
-        <label>Адрес подписи <input name="address" list="granted-addresses" required></label>
-        <label>Сообщение <textarea name="message" rows="3" maxlength="4096" required></textarea></label>
+        <h2 id="message-title">Message signing</h2>
+        <label>Signing address <input name="address" list="granted-addresses" required></label>
+        <label>Message <textarea name="message" rows="3" maxlength="4096" required></textarea></label>
         <div class="actions">
-          <button type="submit">Запросить подпись сообщения</button>
-          <button id="new-message" class="secondary" type="button">Новое сообщение</button>
+          <button type="submit">Request message signature</button>
+          <button id="new-message" class="secondary" type="button">New message</button>
         </div>
       </form>
 
       <form id="transaction" aria-labelledby="transaction-title">
-        <h2 id="transaction-title">Подпись Core-транзакции</h2>
-        <p>Подписанный HEX появится в журнале. Стенд его никуда не отправляет.</p>
-        <label>Неподписанный HEX <textarea id="hex" name="hex" rows="4" spellcheck="false" required></textarea></label>
+        <h2 id="transaction-title">Core transaction signing</h2>
+        <p>This action only signs the transaction. Copy the signed HEX from the log.</p>
+        <label>Unsigned HEX <textarea id="hex" name="hex" rows="4" spellcheck="false" required></textarea></label>
         <div class="actions">
-          <button type="submit">Запросить подпись транзакции</button>
-          <button type="button" id="invalid-transaction" class="secondary">Подставить HEX без входов</button>
+          <button type="submit">Request transaction signature</button>
+          <button type="button" id="invalid-transaction" class="secondary">Fill in HEX with no inputs</button>
         </div>
       </form>
 
       <details>
-        <summary>Собрать неподписанную testnet-транзакцию</summary>
+        <summary>Build an unsigned testnet transaction</summary>
         <form id="builder">
-          <p>Запросите адреса для отправки, затем нажмите «Найти UTXO». Стенд подставит txid, индекс и сумму выхода с одного из выбранных адресов. Поля можно заполнить и вручную.</p>
-          <label>Txid UTXO <input name="txid" pattern="[0-9a-fA-F]{64}" spellcheck="false" required></label>
+          <p>Request sending addresses, then click Find UTXO to fill in the transaction ID, output index, and amount for a UTXO from one of the selected addresses. You can also enter these values manually.</p>
+          <label>UTXO transaction ID <input name="txid" pattern="[0-9a-fA-F]{64}" spellcheck="false" required></label>
           <div class="field-pair">
-            <label>Индекс выхода (vout) <input name="vout" inputmode="numeric" pattern="[0-9]+" value="0" required></label>
-            <label>Сумма UTXO, duffs <input name="inputDuffs" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
+            <label>Output index (vout) <input name="vout" inputmode="numeric" pattern="[0-9]+" value="0" required></label>
+            <label>UTXO amount (duffs) <input name="inputDuffs" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
           </div>
-          <label>Адрес получателя (testnet P2PKH) <input name="recipient" list="granted-addresses" required></label>
-          <label>Адрес сдачи (testnet P2PKH) <input name="change" list="granted-addresses"></label>
+          <label>Recipient address (testnet P2PKH) <input name="recipient" list="granted-addresses" required></label>
+          <label>Change address (testnet P2PKH) <input name="change" list="granted-addresses"></label>
           <div class="field-pair">
-            <label>Получатель, duffs <input name="amountDuffs" inputmode="numeric" pattern="[1-9][0-9]*" value="10000" required></label>
-            <label>Комиссия, duffs <input name="feeDuffs" inputmode="numeric" pattern="[1-9][0-9]*" value="1000" required></label>
+            <label>Recipient amount (duffs) <input name="amountDuffs" inputmode="numeric" pattern="[1-9][0-9]*" value="10000" required></label>
+            <label>Fee (duffs) <input name="feeDuffs" inputmode="numeric" pattern="[1-9][0-9]*" value="1000" required></label>
           </div>
           <div class="actions">
-            <button class="secondary" id="find-utxo" type="button" disabled>Найти UTXO</button>
-            <button class="secondary" type="submit">Собрать HEX</button>
+            <button class="secondary" id="find-utxo" type="button" disabled>Find UTXO</button>
+            <button class="secondary" type="submit">Build HEX</button>
           </div>
         </form>
       </details>
 
       <form id="payment" aria-labelledby="payment-title">
-        <h2 id="payment-title">Оплата на адрес</h2>
-        <p>Подтверждение отправит настоящий testnet-платёж. Можно отправить на свой адрес для получения.</p>
-        <label>Адрес получателя <input name="address" list="granted-addresses" required></label>
-        <label>Откуда списать
+        <h2 id="payment-title">Payment to an address</h2>
+        <p>Confirming the request broadcasts a real testnet payment. You can send it to your own receiving address.</p>
+        <label>Recipient address <input name="address" list="granted-addresses" required></label>
+        <label>Pay from
           <select name="fromAddress" aria-describedby="payment-source-hint">
-            <option value="">Автоматически из баланса кошелька</option>
+            <option value="">Use wallet balance automatically</option>
           </select>
         </label>
-        <p id="payment-source-hint">Запросите адреса для отправки, чтобы выбрать один из них для платежа.</p>
-        <label>Сумма, duffs <input name="amountDuffs" inputmode="numeric" pattern="[1-9][0-9]*" value="10000" required></label>
-        <button type="submit" id="pay" disabled>Запросить testnet-платёж</button>
+        <p id="payment-source-hint">Request sending addresses to choose one as the payment source.</p>
+        <label>Amount (duffs) <input name="amountDuffs" inputmode="numeric" pattern="[1-9][0-9]*" value="10000" required></label>
+        <button type="submit" id="pay" disabled>Request testnet payment</button>
       </form>
       <datalist id="granted-addresses"></datalist>
     </div>
 
     <aside>
       <div class="log-heading">
-        <h2>Журнал API</h2>
-        <button type="button" id="clear-log" class="secondary">Очистить</button>
+        <h2>API log</h2>
+        <button type="button" id="clear-log" class="secondary">Clear</button>
       </div>
       <div id="log" aria-live="polite" role="log"></div>
       <template id="entry">
         <article>
           <h3></h3>
           <pre></pre>
-          <button type="button" class="secondary" data-copy hidden>Копировать подписанный HEX</button>
+          <button type="button" class="secondary" data-copy hidden>Copy signed HEX</button>
         </article>
       </template>
     </aside>

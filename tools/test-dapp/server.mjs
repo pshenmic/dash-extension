@@ -41,12 +41,12 @@ const server = createServer(async (request, response) => {
 
   try {
     if (request.headers['content-type']?.split(';')[0] !== 'application/json') {
-      reply(response, 415, 'application/json', JSON.stringify({ error: 'Требуется JSON.' }))
+      reply(response, 415, 'application/json', JSON.stringify({ error: 'The request body must be JSON.' }))
       return
     }
     let body = ''
     for await (const chunk of request) {
-      if (body.length + chunk.length > 8192) throw new Error('Запрос слишком большой.')
+      if (body.length + chunk.length > 8192) throw new Error('The request body is too large.')
       body += chunk
     }
     const result = await handle(JSON.parse(body))

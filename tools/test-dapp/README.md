@@ -1,33 +1,33 @@
-# Тестовая dApp для Dash Extension
+# Dash Extension Test dApp
 
-Текущие сценарии проверяют публичный API расширения для Dash Core (L1).
+Use this dApp to test the extension's public API for Dash Core (L1).
 
-## Запуск
+## Getting started
 
-1. Из корня репозитория установите зависимости (`yarn install`), соберите расширение (`yarn build`) и запустите стенд (`yarn test:dapp`). Стенд использует `dash-core-sdk` из зависимостей репозитория.
-2. В Chrome откройте `chrome://extensions`, включите **Developer mode** и через **Load unpacked** выберите папку `dist`. Если расширение уже загружено из этой папки, нажмите **Reload**.
-3. Выберите **Testnet** в расширении и разблокируйте кошелёк, созданный или импортированный по seed-фразе. Для поиска UTXO, подписи собранной транзакции и проверки платежей нужен баланс testnet DASH.
-4. В том же профиле Chrome откройте [http://127.0.0.1:4178/](http://127.0.0.1:4178/). Если Chrome блокирует окна подтверждения, разрешите всплывающие окна для стенда.
+1. From the repository root, install dependencies with `yarn install`, build the extension with `yarn build`, and start the dApp with `yarn test:dapp`. The dApp uses the repository's `dash-core-sdk` dependency.
+2. In Chrome, open `chrome://extensions` and enable **Developer mode**. Click **Load unpacked** and select the `dist` folder. If you already loaded the extension from that folder, click **Reload**.
+3. Select **Testnet** in the extension and unlock a wallet created or imported with a seed phrase. You need testnet DASH to find UTXOs, sign transactions built from them, and test payments.
+4. In the same Chrome profile, open [http://127.0.0.1:4178/](http://127.0.0.1:4178/). If Chrome blocks confirmation windows, allow pop-ups for this site.
 
-Прямой запуск из корня: `node tools/test-dapp/server.mjs`. Из папки стенда: `node server.mjs`. Сервер слушает только `127.0.0.1`. Задайте `TEST_DAPP_PORT`, чтобы изменить порт (например, `TEST_DAPP_PORT=4179 yarn test:dapp` в macOS/Linux). Откройте URL из терминала и подключите кошелёк для этого порта. Остановка сервера — `Ctrl+C`.
+You can also run `node tools/test-dapp/server.mjs` from the repository root or `node server.mjs` from the dApp directory. The server listens only on `127.0.0.1`. To change the port on macOS or Linux, run `TEST_DAPP_PORT=4179 yarn test:dapp`. Open the URL printed in the terminal and connect your wallet on that port. Press `Ctrl+C` to stop the server.
 
-## Ручная проверка в Chrome
+## Manual testing in Chrome
 
-| Сценарий | Действие и ожидаемый результат |
+| Scenario | Steps and expected results |
 |---|---|
-| Connect | Нажмите **Подключить кошелёк** и подтвердите подключение. В журнале появятся данные подключения. Чтобы снова открыть окно Connect, удалите разрешение для стенда в **Connected Websites**. |
-| Баланс Core | Нажмите **Прочитать баланс**. В журнале появятся `balance` в duffs и `network`. |
-| Адрес для получения | Нажмите **Запросить адрес для получения**. Проверьте адрес и копирование в окне. Подтвердите через **Share Address** и проверьте, что в журнале появился массив с одним адресом. |
-| Адреса для отправки | Нажмите **Запросить адреса для отправки**. Проверьте баланс, выберите один или несколько адресов и подтвердите. Сверьте ответ в журнале и список **Откуда списать** с выбранными адресами. На кошельке без средств проверьте пустое состояние. |
-| Подпись сообщения | Используйте выданный адрес и нажмите **Запросить подпись сообщения**. После подтверждения журнал покажет адрес и подпись. Для повтора нажмите **Новое сообщение**, чтобы получить другой текст. |
-| Сборка и подпись Core-транзакции | Раскройте **Собрать неподписанную testnet-транзакцию**. После выдачи адресов для отправки нажмите **Найти UTXO** или введите данные выхода вручную. Укажите получателя и при необходимости сдачу. Нажмите **Собрать HEX** или вставьте готовый unsigned HEX. Запросите подпись, сверьте выходы и комиссию. После подтверждения проверьте `signedHex`, `txid` и кнопку копирования в журнале. |
-| Отказ и повтор подписи | Запросите подпись действительного unsigned HEX, нажмите **Cancel** в расширении и дождитесь ошибки в журнале. Оставьте HEX в поле как есть и ещё раз нажмите **Запросить подпись транзакции**. Должно открыться новое окно подтверждения. Подтвердите и проверьте `signedHex` и `txid` в журнале. |
-| Ошибка разбора | Нажмите **Подставить HEX без входов**, затем запросите подпись. Проверьте, что расширение показывает ошибку и позволяет закрыть запрос через **Close**. |
-| Платёж со всего баланса | Выберите **Автоматически из баланса кошелька** (`requestTransfer` без `fromAddress`). В окне **Pay from** должно быть **Core balance**. Нажмите **Cancel** для проверки отмены или **Send** для проверки публикации. После **Send** проверьте `txid` в журнале и транзакцию в Testnet Dashscan. |
-| Платёж с выбранного адреса | Выберите выданный адрес в поле **Откуда списать** (`fromAddress`). Сверьте **Pay from**, получателя, сумму, комиссию и итог. После **Send** проверьте по `txid`, что все входы относятся к выбранному адресу. |
-| Недостаточно средств и Refresh | Запросите сумму выше баланса выбранного адреса. Проверьте сообщение и кнопки **Cancel** и **Refresh**. Оставьте окно открытым и пополните этот адрес с другого адреса, например через вторую вкладку стенда. Дождитесь подтверждения и нажмите **Refresh**. При достаточном балансе с учётом комиссии появятся **Send** и поле пароля. Запрос действует до 10 минут. |
-| Ограничение сети | Подключите стенд к mainnet-кошельку и запросите платёж. В журнале должна появиться ошибка о testnet, окно оплаты открываться не должно. |
+| Connect | Click **Connect wallet** and approve the connection. The API log shows the connection details. To reopen the connection dialog, remove this site from **Connected Websites**. |
+| Core balance | Click **Read balance**. Check the log for `balance` in duffs and `network`. |
+| Receiving address | Click **Request receiving address**. Check the address and the copy button in the dialog. Click **Share Address** and check that the log shows an array with one address. |
+| Sending addresses | Click **Request sending addresses**. Check the balance, select one or more addresses, and approve the request. Check that the log and the **Pay from** list show the selected addresses. Use an unfunded wallet to check the empty state. |
+| Message signing | Use a shared address and click **Request message signature**. After approval, check the log for the address and signature. Click **New message** to generate different text for another request. |
+| Build and sign a Core transaction | Expand **Build an unsigned testnet transaction**. After sharing sending addresses, click **Find UTXO** or enter the output details manually. Enter the recipient and a change address if needed. Click **Build HEX** or paste existing unsigned HEX. Request a signature and review the outputs and fee. After approval, check the log for `signedHex`, `txid`, and the copy button. |
+| Cancel and retry signing | Request a signature for valid unsigned HEX, click **Cancel** in the extension, and wait for the error in the log. Keep the same HEX and click **Request transaction signature** again. The extension should open a new confirmation dialog. Approve the request and check the log for `signedHex` and `txid`. |
+| Transaction parsing error | Click **Fill in HEX with no inputs**, then request a transaction signature. Check that the extension shows an error and lets you dismiss the request with **Close**. |
+| Payment from wallet balance | Select **Use wallet balance automatically** (`requestTransfer` without `fromAddress`). The dialog should show **Core balance** under **Pay from**. Click **Cancel** to test cancellation or **Send** to test broadcasting. After clicking **Send**, check the `txid` in the log and look up the transaction in Testnet Dashscan. |
+| Payment from a selected address | Select a shared address under **Pay from** (`fromAddress`). Review the payment source, recipient, amount, fee, and total. After clicking **Send**, look up the `txid` and confirm that all inputs come from the selected address. |
+| Insufficient funds and refresh | Request an amount above the selected address's balance. Check the message and the **Cancel** and **Refresh** buttons. Keep the dialog open and fund the address from another address, for example using a second dApp tab. Wait for confirmation and click **Refresh**. Once the balance covers the amount and fee, the dialog shows **Send** and a password field. The request expires after 10 minutes. |
+| Network restriction | Connect the dApp to a mainnet wallet and request a payment. Check for a testnet-only error in the log. The payment dialog should stay closed. |
 
-Чтобы снова открыть окно выдачи адресов после подтверждения или отказа, подождите три минуты. Если закрыть окно крестиком, запрос можно повторить сразу.
+After approving or declining an address request, wait three minutes before opening another address request dialog. If you dismiss the dialog with its close button, you can retry immediately.
 
-Сборщик формирует **unsigned HEX** локально. Поиск UTXO передаёт в Testnet Dashscan адреса, выданные для отправки. Подпись сообщения и `signCoreTransaction()` возвращают результат в журнал без публикации. **Send** в окне `requestTransfer()` отправляет реальный testnet-платёж. Для проверки можно использовать собственный адрес получения и небольшую сумму, например `10000` duffs (`0.0001 DASH`).
+The transaction builder generates unsigned HEX locally. UTXO lookup sends the shared sending addresses to Testnet Dashscan. Message signing and `signCoreTransaction()` only return results to the log. Clicking **Send** in the `requestTransfer()` dialog broadcasts a real testnet payment. To test it, you can use your own receiving address and a small amount such as `10000` duffs (`0.0001 DASH`).
