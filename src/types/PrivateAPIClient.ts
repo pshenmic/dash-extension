@@ -117,8 +117,6 @@ import { RemoveWalletPayload } from './messages/payloads/RemoveWalletPayload'
 import { RequestAssetLockFundingAddressResponse } from './messages/response/RequestAssetLockFundingAddressResponse'
 import { RequestTopUpFundingAddressResponse } from './messages/response/RequestTopUpFundingAddressResponse'
 import { RequestTopUpFundingAddressPayload } from './messages/payloads/RequestTopUpFundingAddressPayload'
-import { RegisterIdentityPayload } from './messages/payloads/RegisterIdentityPayload'
-import { RegisterIdentityResponse } from './messages/response/RegisterIdentityResponse'
 import { TopUpIdentityPayload } from './messages/payloads/TopUpIdentityPayload'
 import { TopUpIdentityResponse } from './messages/response/TopUpIdentityResponse'
 import { GetSettingsResponse } from './messages/response/GetSettingsResponse'
@@ -431,8 +429,8 @@ export class PrivateAPIClient {
   // `purpose` keeps the pools apart: 'fundAddress' never hands out the address
   // an unfinished identity registration is waiting on. Defaults to
   // 'registration'.
-  async requestAssetLockFundingAddress (purpose?: RequestAssetLockFundingAddressPayload['purpose']): Promise<RequestAssetLockFundingAddressResponse> {
-    const payload: RequestAssetLockFundingAddressPayload = { purpose }
+  async requestAssetLockFundingAddress (purpose?: RequestAssetLockFundingAddressPayload['purpose'], walletId?: string, network?: NetworkType): Promise<RequestAssetLockFundingAddressResponse> {
+    const payload: RequestAssetLockFundingAddressPayload = { purpose, walletId, network }
 
     return await this._rpcCall(
       MessagingMethods.REQUEST_ASSET_LOCK_FUNDING_ADDRESS,
@@ -447,20 +445,6 @@ export class PrivateAPIClient {
       MessagingMethods.REQUEST_TOP_UP_FUNDING_ADDRESS,
       payload
     )
-  }
-
-  async registerIdentity (
-    assetLockFundingAddress: string,
-    assetLockFundingTxid: string,
-    password: string
-  ): Promise<RegisterIdentityResponse> {
-    const payload: RegisterIdentityPayload = {
-      assetLockFundingAddress,
-      assetLockFundingTxid,
-      password
-    }
-
-    return await this._rpcCall(MessagingMethods.REGISTER_IDENTITY, payload, BLOCKCHAIN_MESSAGING_TIMEOUT)
   }
 
   async topUpIdentity (
@@ -850,8 +834,8 @@ export class PrivateAPIClient {
   // address, pays it from the wallet's unspent outputs and creates the identity
   // from that deposit. Safe to call again after an interruption - it continues
   // from the deposit already on L1 instead of paying twice.
-  async registerIdentityFromWallet (amountDuffs: string, password: string): Promise<RegisterIdentityFromWalletResponse> {
-    const payload: RegisterIdentityFromWalletPayload = { amountDuffs, password }
+  async registerIdentityFromWallet (amountDuffs: string, password: string, walletId?: string, network?: NetworkType): Promise<RegisterIdentityFromWalletResponse> {
+    const payload: RegisterIdentityFromWalletPayload = { amountDuffs, password, walletId, network }
 
     return await this._rpcCall(MessagingMethods.REGISTER_IDENTITY_FROM_WALLET, payload, BLOCKCHAIN_MESSAGING_TIMEOUT)
   }

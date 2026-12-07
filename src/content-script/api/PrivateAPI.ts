@@ -239,7 +239,6 @@ export class PrivateAPI extends MessageDispatcher {
       [MessagingMethods.RECOVER_ASSET_LOCK_FUNDS]: new RecoverAssetLockFundsHandler(walletRepository, assetLockFundingAddressesRepository, coreExplorer, this.coreSDK, this.sdk),
       [MessagingMethods.CLEAR_ASSET_LOCK_FUNDING_ADDRESSES]: new ClearAssetLockFundingAddressesHandler(walletRepository, assetLockFundingAddressesRepository, coreExplorer),
       [MessagingMethods.REQUEST_TOP_UP_FUNDING_ADDRESS]: requestTopUpFundingAddress,
-      [MessagingMethods.REGISTER_IDENTITY]: registerIdentity,
       [MessagingMethods.REGISTER_IDENTITY_FROM_WALLET]: new RegisterIdentityFromWalletHandler(
         walletRepository,
         assetLockFundingAddressesRepository,
@@ -247,7 +246,8 @@ export class PrivateAPI extends MessageDispatcher {
         assetLockFunding,
         requestAssetLockFundingAddress,
         registerIdentity,
-        this.sdk
+        this.sdk,
+        this.coreSDK
       ),
       [MessagingMethods.TOP_UP_IDENTITY]: topUpIdentity,
       [MessagingMethods.TOP_UP_IDENTITY_FROM_WALLET]: new TopUpIdentityFromWalletHandler(

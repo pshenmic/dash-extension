@@ -271,11 +271,6 @@ function IdentityRegistrationFlow ({ context }: { context: LayoutContext }): Rea
 
     const { fundingAddress, fundingTxid } = pending
     void confirmWithPassword(async () => {
-      if (pending.stage === 'assetLocked') {
-        await runRegistration(async () => await extensionAPI.registerIdentity(fundingAddress, fundingTxid, password))
-        return
-      }
-
       const locks = await extensionAPI.listPendingAssetLocks()
       if (!locks.some(lock => lock.purpose === 'registration' && lock.fundingTxid === fundingTxid && lock.fundingAddress === fundingAddress)) {
         refreshPayments()
@@ -305,11 +300,12 @@ function IdentityRegistrationFlow ({ context }: { context: LayoutContext }): Rea
   }
 
   const handleLegacyPayment = (): void => {
-    const txid = transactionHash.trim()
-    if (legacyAddress == null || !TXID_PATTERN.test(txid)) return
+    if (legacyAddress == null || !TXID_PATTERN.test(transactionHash.trim())) return
 
+    // The backend finds the deposit on the address itself. The amount is paid
+    // from the wallet only when there is none, as a minimum registration.
     void confirmWithPassword(async () => await runRegistration(
-      async () => await extensionAPI.registerIdentity(legacyAddress, txid, password)
+      async () => await extensionAPI.registerIdentityFromWallet(MIN_REGISTRATION_DUFFS.toString(), password)
     ))
   }
 
