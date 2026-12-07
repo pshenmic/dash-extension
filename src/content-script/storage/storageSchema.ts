@@ -201,3 +201,17 @@ export interface AssetLockFundingAddressesSchema {
 export interface WalletSettingsStoreSchema {
   hideBalance: boolean
 }
+
+// A website's address request, one storage key each.
+export interface AddressRequestStoreSchema {
+  id: string
+  origin: string
+  // AddressRequestType: receive or send.
+  type: string
+  status: string
+  // What the user granted, absent until they approve.
+  addresses: string[] | null
+  error: string | null
+  createdAt: number
+  resolvedAt: number | null
+}
