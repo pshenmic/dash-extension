@@ -54,15 +54,8 @@ export interface StateTransitionsStoreSchema {
   [hash: string]: StateTransitionStoreSchema
 }
 
-export interface CoreTransactionSignaturesStoreSchema {
-  [id: string]: CoreTransactionSignatureStoreSchema
-}
-
-// A transaction a website asked this wallet to sign, keyed by instance id.
-// The bounded queue is scanned by requestKey for deterministic polling.
+// A transaction a website asked this wallet to sign, one storage key each.
 export interface CoreTransactionSignatureStoreSchema {
-  // Absent on unsafe legacy records; never exposed in public responses.
-  requestKey?: string
   id: string
   origin: string
   hex: string

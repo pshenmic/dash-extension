@@ -246,5 +246,3 @@ A failed request produces a `response` message with `payload: null` and the reas
 ## Internal API
 
 The popup and the extension's backend use a separate private API over `chrome.runtime` messaging. Web pages can't reach it and it isn't a stable contract. Its methods are listed in [`src/types/enums/MessagingMethods.ts`](src/types/enums/MessagingMethods.ts).
-
-The id a queued request is known by is opaque and belongs to that request alone: asking again while it is waiting returns the same one, but a request that expired is replaced by a new one under a different id, and the old id answers nothing. A screen holding an id that is gone should send the user back to the website to ask again.

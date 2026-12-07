@@ -80,7 +80,7 @@ export class ExtensionSigner {
    * Nothing is broadcast: the website sends what it gets back.
    */
   async signCoreTransaction (hex: string): Promise<SignedCoreTransaction> {
-    let response = await this.publicAPIClient.requestCoreTransactionSignature(hex)
+    let response = await this.publicAPIClient.signCoreTransaction(hex)
 
     let popupRef: Window | null = null
     if (response.request.status === 'pending') {
@@ -96,7 +96,7 @@ export class ExtensionSigner {
         throw new Error('Failed to receive the transaction signature due timeout')
       }
 
-      response = await this.publicAPIClient.requestCoreTransactionSignature(hex)
+      response = await this.publicAPIClient.signCoreTransaction(hex)
 
       // Checked after the poll so an approval that landed in the same tick
       // resolves through the normal path first.

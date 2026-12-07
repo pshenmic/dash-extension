@@ -85,8 +85,7 @@ describe('what a connected website may see', () => {
     // test covers who may ask rather than how the sum is computed.
     readCoreBalance = jest.fn(async () => ({ balance: '123456789' }))
 
-    publicAPI = new PublicAPI(storage, async (encoded) => inspector.inspect(encoded), readCoreBalance,
-      async () => { throw new Error('No transaction is queued in this test') })
+    publicAPI = new PublicAPI(storage, async (encoded) => inspector.inspect(encoded), readCoreBalance)
 
     await connect()
 

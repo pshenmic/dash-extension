@@ -216,8 +216,6 @@ export const MAX_STORED_STATE_TRANSITIONS = 200
 // filling the wallet's storage rather than an honest transaction.
 export const MAX_SIGNED_CORE_TRANSACTION_HEX = 200 * 1024
 
-export const MAX_STORED_CORE_TRANSACTION_SIGNATURES = 50
-
 // ── Auto-lock ────────────────────────────────────────────────────────────────
 // Idle time after which the UI asks for the password again.
 export const AUTO_LOCK_TIMEOUT_MS = 15 * 60 * 1000

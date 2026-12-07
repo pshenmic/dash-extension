@@ -1,147 +1,115 @@
-import { MAX_STORED_CORE_TRANSACTION_SIGNATURES, STATE_TRANSITION_RESOLVED_TTL_MS } from '../../src/constants'
+import { STATE_TRANSITION_PENDING_TTL_MS, STATE_TRANSITION_RESOLVED_TTL_MS } from '../../src/constants'
 import { CoreTransactionSignatureStatus as Status } from '../../src/types/enums/CoreTransactionSignatureStatus'
 import { CoreTransactionSignaturesRepository } from '../../src/content-script/repository/CoreTransactionSignaturesRepository'
-import { installWebLocks } from '../helpers/webLocks'
 
-// Concurrency and expiry of the queue a website's requests are kept in: these
-// cases reproduce lost updates and reuse of a stale request id.
+// Where a website's request is kept: one key per request, so the website's
+// side creating one and the backend answering another never write over each
+// other.
 describe('CoreTransactionSignaturesRepository', () => {
-  const key = 'coreTransactionSignatures_testnet_wallet'
+  const ORIGIN = 'https://app.example'
   let values: Record<string, any>
   let repository: CoreTransactionSignaturesRepository
   let failWrite: boolean
   let pause: (() => Promise<void>) | undefined
-  let uninstall: () => void
 
-  const queue = async (requestKey: string): Promise<any> => await repository.create(requestKey, 'https://app.example', '0100')
+  const key = (id: string): string => `coreTransactionSignature_testnet_wallet_${id}`
   const approve = async (id: string): Promise<any> => await repository.approve(id, '0200', 'a'.repeat(64))
-  const reject = async (id: string): Promise<any> => await repository.resolve(id, Status.rejected)
-
-  // Pause one actual storage read after its snapshot was taken. A competing
-  // operation gets a chance to run before release, reproducing the old race.
-  const race = async (first: () => Promise<any>, second: () => Promise<any>): Promise<any[]> => {
-    let entered: () => void = () => {}
-    let release: () => void = () => {}
-    const started = new Promise<void>(resolve => { entered = resolve })
-    const gate = new Promise<void>(resolve => { release = resolve })
-    pause = async () => { entered(); await gate }
-    const a = first()
-    await started
-    const b = second()
-    await new Promise(resolve => setImmediate(resolve))
-    release()
-    return await Promise.all([a, b])
-  }
 
   beforeEach(() => {
-    uninstall = installWebLocks()
     failWrite = false
-    values = { network: 'testnet', currentWalletId: 'wallet', [key]: {} }
+    pause = undefined
+    values = { network: 'testnet', currentWalletId: 'wallet' }
     repository = new CoreTransactionSignaturesRepository({
       getAll: async () => structuredClone(values),
       get: async name => {
         const snapshot = structuredClone(values[name] ?? null)
-        if (name === key && pause != null) {
+
+        // Holds one read of a request after its snapshot was taken, so another
+        // write gets in between, which is how a shared object lost updates.
+        if (name.startsWith('coreTransactionSignature_') && pause != null) {
           const wait = pause
           pause = undefined
           await wait()
         }
+
         return snapshot
       },
       set: async (name, value) => {
-        if (failWrite) { throw new Error('Storage unavailable') }
+        if (failWrite) {
+          throw new Error('Storage unavailable')
+        }
+
         values[name] = structuredClone(value)
       },
       remove: async name => { Reflect.deleteProperty(values, name) }
     })
   })
-  afterEach(() => { uninstall(); jest.restoreAllMocks() })
 
-  it('preserves both concurrently created requests', async () => {
-    const [a, b] = await race(async () => await queue('a'), async () => await queue('b'))
-    expect(Object.keys(values[key])).toHaveLength(2)
-    expect((await repository.getById(a.id))?.id).toBe(a.id)
-    expect((await repository.getById(b.id))?.id).toBe(b.id)
+  afterEach(() => { jest.restoreAllMocks() })
+
+  it('keeps each request under a key of its own, in the wallet it was asked of', async () => {
+    await repository.create('a', ORIGIN, '0100')
+    await repository.create('b', ORIGIN, '0101')
+
+    expect(values[key('a')].hex).toBe('0100')
+    expect(values[key('b')].hex).toBe('0101')
+    expect(await repository.forScope({ network: 'mainnet', walletId: 'other' }).getById('a')).toBeNull()
   })
 
-  it('creates only one instance for concurrent identical polling', async () => {
-    const [a, b] = await race(async () => await queue('same'), async () => await queue('same'))
-    expect(a.id).toBe(b.id)
-    expect(Object.keys(values[key])).toHaveLength(1)
+  it('does not lose a new request to an answer written at the same time', async () => {
+    await repository.create('answered', ORIGIN, '0100')
+
+    let entered: () => void = () => {}
+    let release: () => void = () => {}
+    const started = new Promise<void>(resolve => { entered = resolve })
+    const gate = new Promise<void>(resolve => { release = resolve })
+    pause = async () => { entered(); await gate }
+
+    const answering = approve('answered')
+    await started
+    await repository.create('new', ORIGIN, '0101')
+    release()
+    await answering
+
+    expect((await repository.getById('answered'))?.status).toBe(Status.approved)
+    expect((await repository.getById('new'))?.status).toBe(Status.pending)
   })
 
-  it('preserves mutations of different instances', async () => {
-    const a = await queue('a')
-    const b = await queue('b')
-    await race(async () => await approve(a.id), async () => await reject(b.id))
-    expect((await repository.getById(a.id))?.status).toBe(Status.approved)
-    expect((await repository.getById(b.id))?.status).toBe(Status.rejected)
+  it('answers a request once', async () => {
+    await repository.create('a', ORIGIN, '0100')
+    await approve('a')
+
+    await expect(repository.resolve('a', Status.rejected)).rejects.toThrow('is already approved')
+    expect((await repository.getById('a'))?.signedHex).toBe('0200')
   })
 
-  it.each(['approve', 'reject'])('does not lose create versus %s', async decision => {
-    const existing = await queue('existing')
-    const [created] = await race(async () => await queue('new'), async () => await (decision === 'approve' ? approve(existing.id) : reject(existing.id)))
-    expect((await repository.getById(created.id))?.id).toBe(created.id)
-    expect((await repository.getById(existing.id))?.status).toBe(decision === 'approve' ? Status.approved : Status.rejected)
+  it('treats an expired request as gone, so it cannot be answered', async () => {
+    await repository.create('a', ORIGIN, '0100')
+    jest.spyOn(Date, 'now').mockReturnValue(Date.now() + STATE_TRANSITION_PENDING_TTL_MS + 1)
+
+    expect(await repository.getById('a')).toBeNull()
+    await expect(approve('a')).rejects.toThrow('not found')
+    await expect(repository.resolve('a', Status.rejected)).rejects.toThrow('not found')
   })
 
-  it('prunes without overwriting a concurrent valid approval', async () => {
-    const expired = await queue('expired')
-    const valid = await queue('valid')
-    values[key][expired.id].createdAt -= 2 * 60 * 60 * 1000
-    const [created] = await race(async () => await queue('new'), async () => await approve(valid.id))
-    expect(values[key][expired.id]).toBeUndefined()
-    expect((await repository.getById(valid.id))?.status).toBe(Status.approved)
-    expect((await repository.getById(created.id))?.status).toBe(Status.pending)
+  it('starts over once an answered request has expired', async () => {
+    await repository.create('a', ORIGIN, '0100')
+    await approve('a')
+    jest.spyOn(Date, 'now').mockReturnValue(Date.now() + STATE_TRANSITION_RESOLVED_TTL_MS + 1)
+
+    expect(await repository.getById('a')).toBeNull()
+    expect((await repository.create('a', ORIGIN, '0100')).status).toBe(Status.pending)
   })
 
-  it('keeps polling and resolved caching, but never reuses an expired instance ID', async () => {
-    const a = await queue('same')
-    expect((await queue('same')).id).toBe(a.id)
-    await approve(a.id)
-    expect((await queue('same')).status).toBe(Status.approved)
-    const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + STATE_TRANSITION_RESOLVED_TTL_MS + 1)
-    const b = await queue('same')
-    expect(b.id).not.toBe(a.id)
-    expect(b.status).toBe(Status.pending)
-    expect(await repository.getById(a.id)).toBeNull()
-    await expect(approve(a.id)).rejects.toThrow('not found')
-    await expect(reject(a.id)).rejects.toThrow('not found')
-    expect((await approve(b.id)).status).toBe(Status.approved)
-    clock.mockRestore()
-  })
-
-  it('enforces expiry even before pruning', async () => {
-    const a = await queue('a')
-    jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 2 * 60 * 60 * 1000)
-    expect(values[key][a.id]).toBeDefined()
-    expect(await repository.getById(a.id)).toBeNull()
-    await expect(approve(a.id)).rejects.toThrow('expired')
-    await expect(reject(a.id)).rejects.toThrow('expired')
-  })
-
-  it('does not report successful persistence on storage failure', async () => {
+  it('does not report a write that failed', async () => {
     failWrite = true
-    await expect(queue('a')).rejects.toThrow('Storage unavailable')
-    expect(values[key]).toEqual({})
+    await expect(repository.create('a', ORIGIN, '0100')).rejects.toThrow('Storage unavailable')
+    expect(values[key('a')]).toBeUndefined()
+
     failWrite = false
-    const a = await queue('a')
+    await repository.create('a', ORIGIN, '0100')
     failWrite = true
-    await expect(approve(a.id)).rejects.toThrow('Storage unavailable')
-    expect(values[key][a.id].status).toBe(Status.pending)
-  })
-
-  it('isolates scopes and origin-specific lookup keys', async () => {
-    const a = await queue('origin-a')
-    const b = await queue('origin-b')
-    const other = repository.forScope({ network: 'mainnet', walletId: 'other' })
-    expect(await other.getById(a.id)).toBeNull()
-    expect(a.id).not.toBe(b.id)
-  })
-  it('bounds new instances while still allowing polling of a full queue', async () => {
-    const requests = await Promise.all(Array.from({ length: MAX_STORED_CORE_TRANSACTION_SIGNATURES }, async (_, index) => await queue(`full-${index}`)))
-    await expect(queue('overflow')).rejects.toThrow('Too many')
-    expect(Object.keys(values[key])).toHaveLength(MAX_STORED_CORE_TRANSACTION_SIGNATURES)
-    expect((await queue('full-0')).id).toBe(requests[0].id)
+    await expect(approve('a')).rejects.toThrow('Storage unavailable')
+    expect(values[key('a')].status).toBe(Status.pending)
   })
 })

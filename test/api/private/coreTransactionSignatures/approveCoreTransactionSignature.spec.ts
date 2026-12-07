@@ -5,7 +5,7 @@ import { RejectCoreTransactionSignatureHandler } from '../../../../src/content-s
 import { CoreTransactionSignaturesRepository } from '../../../../src/content-script/repository/CoreTransactionSignaturesRepository'
 import { MemoryStorageAdapter } from '../../../../src/content-script/storage/memoryStorageAdapter'
 import { CoreTransactionSignatureStatus } from '../../../../src/types/enums/CoreTransactionSignatureStatus'
-import { coreTransactionSignatureKey } from '../../../../src/utils/coreTransactionSignature'
+import { coreTransactionSignatureId } from '../../../../src/utils/coreTransactionSignature'
 
 const ORIGIN = 'https://swap.example.com'
 const HEX = '0100000001aa00'
@@ -51,12 +51,11 @@ describe('signing a website\'s Core transaction', () => {
     storage = new MemoryStorageAdapter()
     await storage.set('network', 'testnet')
     await storage.set('currentWalletId', 'wallet1')
-    // One module-level cache is shared by every MemoryStorageAdapter.
-    await storage.set('coreTransactionSignatures_testnet_wallet1', {})
 
+    // Created afresh each time: one module-level cache is shared by every
+    // MemoryStorageAdapter, and the id is the same in every test.
     repository = new CoreTransactionSignaturesRepository(storage)
-    const requestKey = coreTransactionSignatureKey(ORIGIN, HEX, { network: 'testnet', walletId: 'wallet1' })
-    id = (await repository.create(requestKey, ORIGIN, HEX)).id
+    id = (await repository.create(coreTransactionSignatureId(ORIGIN, HEX), ORIGIN, HEX)).id
 
     walletRepository = {
       getCurrent: jest.fn(async () => ({ walletId: 'wallet1', type: 'seedphrase', network: 'testnet' })),
@@ -197,27 +196,6 @@ describe('signing a website\'s Core transaction', () => {
     })
   })
 
-  it('refuses legacy IDs rather than guessing the wallet of an old window', async () => {
-    const legacy = coreTransactionSignatureKey(ORIGIN, HEX)
-    await storage.set('coreTransactionSignatures_testnet_wallet1', {
-      [legacy]: { id: legacy, origin: ORIGIN, hex: HEX, status: 'pending', createdAt: Date.now(), resolvedAt: null }
-    })
-    await expect(approve({ id: legacy, password: 'test' })).rejects.toThrow('not found')
-    expect(coreSpend.signForeignTransaction).not.toHaveBeenCalled()
-  })
-  it('refuses all old-window actions after renewal, while the new instance can be signed', async () => {
-    const old = id
-    const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 2 * 60 * 60 * 1000)
-    try {
-      const renewed = await repository.create(coreTransactionSignatureKey(ORIGIN, HEX, { network: 'testnet', walletId: 'wallet1' }), ORIGIN, HEX)
-      expect(renewed.id).not.toBe(old)
-      await expect(read({ id: old })).rejects.toThrow('not found')
-      await expect(approve({ id: old, password: 'test' })).rejects.toThrow('not found')
-      await expect(new RejectCoreTransactionSignatureHandler(repository).handle(event('REJECT', { id: old }))).rejects.toThrow('not found')
-      expect((await approve({ id: renewed.id, password: 'test' })).status).toBe('approved')
-    } finally { clock.mockRestore() }
-  })
-
   it('cannot both approve and reject one instance', async () => {
     const results = await Promise.allSettled([
       approve(), new RejectCoreTransactionSignatureHandler(repository).handle(event('REJECT', { id }))
@@ -225,18 +203,5 @@ describe('signing a website\'s Core transaction', () => {
     expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1)
     expect((await repository.getById(id))?.status).toBe('approved')
     expect(coreSpend.signForeignTransaction).toHaveBeenCalledTimes(1)
-  })
-  it('does not hold the queue lock while signing', async () => {
-    let entered: () => void = () => {}
-    let release: () => void = () => {}
-    const started = new Promise<void>(resolve => { entered = resolve })
-    const gate = new Promise<void>(resolve => { release = resolve })
-    coreSpend.signForeignTransaction.mockImplementation(async () => { entered(); await gate; return { hex: SIGNED_HEX, txid: TXID } })
-    const signing = approve()
-    await started
-    const other = await repository.create('other-key', ORIGIN, '0200')
-    expect(other.status).toBe('pending')
-    release()
-    expect((await signing).status).toBe('approved')
   })
 })

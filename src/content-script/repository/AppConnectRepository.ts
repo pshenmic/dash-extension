@@ -1,4 +1,3 @@
-import type { RepositoryScope } from '../../types/RepositoryScope'
 import { AppConnect } from '../../types'
 import { StorageAdapter } from '../storage/storageAdapter'
 import { AppConnectsStorageSchema } from '../storage/storageSchema'
@@ -7,20 +6,14 @@ import hash from 'hash.js'
 
 export class AppConnectRepository {
   storageAdapter: StorageAdapter
-  scope?: RepositoryScope
 
-  constructor (storageAdapter: StorageAdapter, scope?: RepositoryScope) {
+  constructor (storageAdapter: StorageAdapter) {
     this.storageAdapter = storageAdapter
-    this.scope = scope
-  }
-
-  forScope (scope: RepositoryScope): AppConnectRepository {
-    return new AppConnectRepository(this.storageAdapter, scope)
   }
 
   async create (url: string): Promise<AppConnect> {
-    const network = this.scope?.network ?? await this.storageAdapter.get('network') as string
-    const walletId = this.scope?.walletId ?? await this.storageAdapter.get('currentWalletId') as string | null
+    const network = await this.storageAdapter.get('network') as string
+    const walletId = await this.storageAdapter.get('currentWalletId') as string | null
     const id = hash.sha256().update(url).digest('hex').substring(0, 6)
 
     if (walletId == null) {
@@ -50,8 +43,8 @@ export class AppConnectRepository {
   }
 
   async getByURL (url: string): Promise<AppConnect | null> {
-    const network = this.scope?.network ?? await this.storageAdapter.get('network') as string
-    const walletId = this.scope?.walletId ?? await this.storageAdapter.get('currentWalletId') as string | null
+    const network = await this.storageAdapter.get('network') as string
+    const walletId = await this.storageAdapter.get('currentWalletId') as string | null
 
     if (walletId == null) {
       throw new Error('Wallet is not chosen')
@@ -75,8 +68,8 @@ export class AppConnectRepository {
   }
 
   async getAll (): Promise<AppConnect[]> {
-    const network = this.scope?.network ?? await this.storageAdapter.get('network') as string
-    const walletId = this.scope?.walletId ?? await this.storageAdapter.get('currentWalletId') as string | null
+    const network = await this.storageAdapter.get('network') as string
+    const walletId = await this.storageAdapter.get('currentWalletId') as string | null
 
     if (walletId == null) {
       throw new Error('Wallet is not chosen')
@@ -100,8 +93,8 @@ export class AppConnectRepository {
   }
 
   async removeById (id: string): Promise<void> {
-    const network = this.scope?.network ?? await this.storageAdapter.get('network') as string
-    const walletId = this.scope?.walletId ?? await this.storageAdapter.get('currentWalletId') as string | null
+    const network = await this.storageAdapter.get('network') as string
+    const walletId = await this.storageAdapter.get('currentWalletId') as string | null
 
     if (walletId == null) {
       throw new Error('Wallet is not chosen')
@@ -122,8 +115,8 @@ export class AppConnectRepository {
   }
 
   async getById (id: string): Promise<AppConnect | null> {
-    const network = this.scope?.network ?? await this.storageAdapter.get('network') as string
-    const walletId = this.scope?.walletId ?? await this.storageAdapter.get('currentWalletId') as string | null
+    const network = await this.storageAdapter.get('network') as string
+    const walletId = await this.storageAdapter.get('currentWalletId') as string | null
 
     if (walletId == null) {
       throw new Error('Wallet is not chosen')
@@ -147,8 +140,8 @@ export class AppConnectRepository {
   // Identities this website may see. Replaces the whole grant, so revoking is
   // the same call with a shorter list.
   async setIdentities (id: string, identities: string[]): Promise<void> {
-    const network = this.scope?.network ?? await this.storageAdapter.get('network') as string
-    const walletId = this.scope?.walletId ?? await this.storageAdapter.get('currentWalletId') as string | null
+    const network = await this.storageAdapter.get('network') as string
+    const walletId = await this.storageAdapter.get('currentWalletId') as string | null
 
     if (walletId == null) {
       throw new Error('Wallet is not chosen')
@@ -168,8 +161,8 @@ export class AppConnectRepository {
   }
 
   async setStatus (id: string, status: AppConnectStatus): Promise<void> {
-    const network = this.scope?.network ?? await this.storageAdapter.get('network') as string
-    const walletId = this.scope?.walletId ?? await this.storageAdapter.get('currentWalletId') as string | null
+    const network = await this.storageAdapter.get('network') as string
+    const walletId = await this.storageAdapter.get('currentWalletId') as string | null
 
     if (walletId == null) {
       throw new Error('Wallet is not chosen')

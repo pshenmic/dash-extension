@@ -1,4 +1,3 @@
-import { QueueCoreTransactionSignatureHandler } from './private/coreTransactionSignatures/queueCoreTransactionSignature'
 import { DashCoreSDK } from 'dash-core-sdk'
 import { Network } from '../../types/enums/Network'
 import { IdentitiesRepository } from '../repository/IdentitiesRepository'
@@ -234,7 +233,6 @@ export class PrivateAPI extends MessageDispatcher {
       [MessagingMethods.ESTIMATE_PAYMENT_REQUEST]: new EstimatePaymentRequestHandler(paymentRequestsRepository, walletRepository, coreSpend),
       [MessagingMethods.APPROVE_PAYMENT_REQUEST]: new ApprovePaymentRequestHandler(paymentRequestsRepository, walletRepository, coreSpend, coreExplorer),
       [MessagingMethods.REJECT_PAYMENT_REQUEST]: new RejectPaymentRequestHandler(paymentRequestsRepository),
-      [MessagingMethods.REQUEST_CORE_TRANSACTION_SIGNATURE]: new QueueCoreTransactionSignatureHandler(coreTransactionSignaturesRepository, appConnectRepository),
       [MessagingMethods.GET_CORE_TRANSACTION_SIGNATURE]: new GetCoreTransactionSignatureHandler(coreTransactionSignaturesRepository, walletRepository, coreSpend),
       [MessagingMethods.APPROVE_CORE_TRANSACTION_SIGNATURE]: new ApproveCoreTransactionSignatureHandler(coreTransactionSignaturesRepository, walletRepository, coreSpend),
       [MessagingMethods.REJECT_CORE_TRANSACTION_SIGNATURE]: new RejectCoreTransactionSignatureHandler(coreTransactionSignaturesRepository),
