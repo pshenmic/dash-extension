@@ -94,6 +94,11 @@ export enum MessagingMethods {
   UNSHIELD_TO_PLATFORM_ADDRESS = 'UNSHIELD_TO_PLATFORM_ADDRESS',
   WITHDRAW_SHIELDED_TO_CORE = 'WITHDRAW_SHIELDED_TO_CORE',
 
+  // Address requests: the approval screen a website's ask for an address opens.
+  GET_ADDRESS_REQUEST = 'GET_ADDRESS_REQUEST',
+  APPROVE_ADDRESS_REQUEST = 'APPROVE_ADDRESS_REQUEST',
+  REJECT_ADDRESS_REQUEST = 'REJECT_ADDRESS_REQUEST',
+
   // public
   // GET_CORE_BALANCE is page-reachable too, declared above with the wallet's
   // own Core methods.
@@ -105,6 +110,7 @@ export enum MessagingMethods {
   SIGN_CORE_TRANSACTION = 'SIGN_CORE_TRANSACTION',
   SIGN_MESSAGE = 'SIGN_MESSAGE',
   GET_AVAILABLE_IDENTITIES = 'GET_AVAILABLE_IDENTITIES',
+  REQUEST_ADDRESS = 'REQUEST_ADDRESS',
 
   // internal
   // Content script -> offscreen: decode a serialized transition. Not a page

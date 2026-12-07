@@ -227,3 +227,13 @@ export const AUTO_LOCK_TIMEOUT_MS = 15 * 60 * 1000
 export const AUTO_LOCK_TOUCH_THROTTLE_MS = 30 * 1000
 // How often an open UI re-checks whether the session went stale.
 export const AUTO_LOCK_CHECK_INTERVAL_MS = 30 * 1000
+
+// ── Address requests ─────────────────────────────────────────────────────────
+// A website asked for an address and the user has not decided yet. Long enough
+// that a window left open over a coffee break still works.
+export const ADDRESS_REQUEST_PENDING_TTL_MS = 60 * 60 * 1000
+// How long an answered request stays readable. The page gives up at
+// MESSAGING_TIMEOUT, so past that nobody is waiting for this answer any more
+// and the next ask is a new question - the wallet's receive address may have
+// moved on, and the user agreed to that disclosure, not to every later one.
+export const ADDRESS_REQUEST_RESOLVED_TTL_MS = MESSAGING_TIMEOUT
