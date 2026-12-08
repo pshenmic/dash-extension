@@ -1,3 +1,6 @@
+import { ShieldedTokensRepository } from '../../../../src/content-script/repository/ShieldedTokensRepository'
+import { MemoryStorageAdapter } from '../../../../src/content-script/storage/memoryStorageAdapter'
+import { installWebLocks } from '../../../helpers/webLocks'
 import { GetShieldedTokenBalanceHandler } from '../../../../src/content-script/api/private/wallet/getShieldedTokenBalance'
 import { ShieldTokenHandler } from '../../../../src/content-script/api/private/wallet/shieldToken'
 import { UnshieldTokenHandler } from '../../../../src/content-script/api/private/wallet/unshieldToken'
@@ -59,6 +62,10 @@ describe('shielded token pools', () => {
     amount: '10'
   }
 
+  let uninstallLocks: () => void
+  beforeAll(() => { uninstallLocks = installWebLocks() })
+  afterAll(() => { uninstallLocks() })
+
   beforeEach(() => {
     jest.clearAllMocks()
 
@@ -74,8 +81,11 @@ describe('shielded token pools', () => {
       }))
     }
     identitiesRepository = { getByIdentifier: jest.fn(async () => ({ identifier: IDENTITY, index: 0 })) }
+    identitiesRepository.forScope = jest.fn(() => identitiesRepository)
     keypairRepository = {}
     shieldedTokensRepository = { remember: jest.fn(), getAll: jest.fn(async () => []) }
+
+    shieldedTokensRepository.forScope = jest.fn(() => shieldedTokensRepository)
 
     builder = {
       tokenShield: jest.fn(async () => new Uint8Array([1])),
@@ -84,6 +94,7 @@ describe('shielded token pools', () => {
     }
 
     sdk = {
+      getNetwork: jest.fn(() => 'testnet'),
       utils: { validateIdentifier: jest.fn(() => true) },
       keyPair: {
         mnemonicToSeed: jest.fn(() => new Uint8Array([1, 2, 3])),
@@ -107,6 +118,7 @@ describe('shielded token pools', () => {
     }
 
     shielded = new ShieldedService({} as any, sdk)
+    jest.spyOn(shielded, 'forNetwork').mockReturnValue(shielded)
     jest.spyOn(shielded, 'deriveSeed').mockReturnValue(new Uint8Array([1, 2, 3]))
     jest.spyOn(shielded, 'prepareTokenSpend').mockResolvedValue({
       spends: [],
@@ -214,7 +226,7 @@ describe('shielded token pools', () => {
 
       expect(shielded.prepareTokenSpend).toHaveBeenCalledWith(expect.any(Uint8Array), 'testnet', 0, 10n, TOKEN_ID, undefined)
       expect(builder.tokenShieldedTransfer).toHaveBeenCalled()
-      expect(shielded.confirmSpend).toHaveBeenCalledWith(expect.anything(), [new Uint8Array([7])])
+      expect(shielded.confirmSpend).toHaveBeenCalledWith(expect.anything(), [new Uint8Array([7])], TOKEN_ID)
       expect(response).toEqual({ stHash: 'stHash', tokenId: TOKEN_ID, amount: '10', toShieldedAddress: TO_ADDRESS })
     })
 
@@ -256,6 +268,77 @@ describe('shielded token pools', () => {
       const handler = new UnshieldTokenHandler(walletRepository, shieldedTokensRepository, identitiesRepository, keypairRepository, sdk, shielded)
 
       expect(handler.validatePayload({ ...signedPayload, recipientId: 'notAnIdentifier' })).toMatch(/recipient identity/)
+    })
+  })
+  describe('scope and confirmed outcomes', () => {
+    const handlers = { shield: ShieldTokenHandler, transfer: SendShieldedTokenTransferHandler, unshield: UnshieldTokenHandler }
+    const run = async (kind: keyof typeof handlers): Promise<any> => {
+      const Handler = handlers[kind]
+      return await new Handler(walletRepository, shieldedTokensRepository, identitiesRepository, keypairRepository, sdk, shielded)
+        .handle(event('TOKEN', { ...signedPayload, toShieldedAddress: TO_ADDRESS }))
+    }
+
+    it.each(['shield', 'transfer', 'unshield'] as const)('remembers %s in the original wallet after selection changes', async kind => {
+      const storage = new MemoryStorageAdapter()
+      await storage.set('network', 'testnet')
+      await storage.set('currentWalletId', 'wallet1')
+      await storage.set('shieldedTokens_testnet_wallet1', [])
+      await storage.set('shieldedTokens_testnet_wallet2', [])
+      shieldedTokensRepository = new ShieldedTokensRepository(storage)
+      sdk.stateTransitions.broadcast.mockImplementation(async () => { await storage.set('currentWalletId', 'wallet2') })
+      await run(kind)
+      expect(await shieldedTokensRepository.forScope({ network: 'testnet', walletId: 'wallet1' }).getAll()).toEqual([TOKEN_ID])
+      expect(await shieldedTokensRepository.getAll()).toEqual([])
+      expect(identitiesRepository.forScope).toHaveBeenCalledWith({ network: 'testnet', walletId: 'wallet1' })
+    })
+
+    it('uses the scoped identity index and does not read an unscoped signing key', async () => {
+      identitiesRepository.forScope.mockReturnValue({ getByIdentifier: jest.fn(async () => ({ identifier: IDENTITY, index: 7 })) })
+      await run('shield')
+      const { deriveIdentityPrivateKey, deriveKeystorePrivateKey } = jest.requireMock('../../../../src/utils')
+      expect(deriveIdentityPrivateKey).toHaveBeenCalledWith(expect.objectContaining({ walletId: 'wallet1', network: 'testnet' }), 'test', 7, 1, sdk)
+      expect(identitiesRepository.getByIdentifier).not.toHaveBeenCalled()
+      expect(deriveKeystorePrivateKey).not.toHaveBeenCalled()
+    })
+
+    it('refuses a missing identity derivation index', async () => {
+      identitiesRepository.getByIdentifier.mockResolvedValueOnce({ identifier: IDENTITY, index: undefined })
+      await expect(run('shield')).rejects.toThrow('no valid derivation index')
+      expect(sdk.stateTransitions.broadcast).not.toHaveBeenCalled()
+      expect(sdk.identities.getIdentityContractNonce).not.toHaveBeenCalled()
+    })
+
+    it.each(['shield', 'transfer', 'unshield'] as const)('refuses %s on a mismatched SDK network before proof or nonce', async kind => {
+      sdk.getNetwork.mockReturnValue('mainnet')
+      await expect(run(kind)).rejects.toThrow('requires the SDK on testnet')
+      expect(sdk.tokens.getTokenContractInfo).not.toHaveBeenCalled()
+      expect(shielded.deriveSeed).not.toHaveBeenCalled()
+      expect(sdk.stateTransitions.broadcast).not.toHaveBeenCalled()
+    })
+
+    it.each(['shield', 'transfer', 'unshield'] as const)('does not report confirmed %s as failed when history persistence fails', async kind => {
+      const log = jest.spyOn(console, 'error').mockImplementation(() => {})
+      shieldedTokensRepository.remember.mockRejectedValueOnce(new Error('Storage unavailable'))
+      try {
+        expect(await run(kind)).toMatchObject({ stHash: 'stHash', tokenId: TOKEN_ID, amount: '10' })
+        expect(log).toHaveBeenCalledWith(expect.stringContaining('stHash confirmed'), expect.any(Error))
+      } finally { log.mockRestore() }
+    })
+
+    it.each(['shield', 'transfer', 'unshield'] as const)('does not return success for an unconfirmed %s outcome', async kind => {
+      if (kind === 'shield') {
+        sdk.stateTransitions.waitForStateTransitionResult.mockRejectedValueOnce(new Error('Outcome unknown'))
+      } else {
+        (shielded.confirmSpend as jest.Mock).mockRejectedValueOnce(new Error('Outcome unknown'))
+      }
+      await expect(run(kind)).rejects.toThrow('Outcome unknown')
+      expect(shieldedTokensRepository.remember).not.toHaveBeenCalled()
+    })
+
+    it('does not convert a broadcast failure into success or record history', async () => {
+      sdk.stateTransitions.broadcast.mockRejectedValueOnce(new Error('Broadcast unavailable'))
+      await expect(run('transfer')).rejects.toThrow('Broadcast failed for token operation stHash')
+      expect(shieldedTokensRepository.remember).not.toHaveBeenCalled()
     })
   })
 })

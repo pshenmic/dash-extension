@@ -1,3 +1,4 @@
+import { assertTokenNetwork } from './shieldedTokenSigning'
 import { EventData } from '../../../../types/EventData'
 import { APIHandler } from '../../APIHandler'
 import { WalletRepository } from '../../../repository/WalletRepository'
@@ -32,10 +33,13 @@ export class GetShieldedTokenBalanceHandler implements APIHandler {
       throw new Error('Shielded token balance can only be read from a seedphrase wallet')
     }
 
-    const account = payload.account ?? 0
-    const seed = this.shielded.deriveSeed(wallet, payload.password)
+    assertTokenNetwork(this.sdk, wallet.network)
+    const shielded = this.shielded.forNetwork(wallet.network, true)
 
-    const { balance, spendableNotes } = await this.shielded.tokenPoolBalance(seed, wallet.network, account, payload.tokenId)
+    const account = payload.account ?? 0
+    const seed = shielded.deriveSeed(wallet, payload.password)
+
+    const { balance, spendableNotes } = await shielded.tokenPoolBalance(seed, wallet.network, account, payload.tokenId)
 
     return {
       tokenId: payload.tokenId,

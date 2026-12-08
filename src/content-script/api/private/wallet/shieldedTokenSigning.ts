@@ -1,3 +1,4 @@
+import type { NetworkType } from '../../../../types/NetworkType'
 import { DashPlatformSDK } from 'dash-platform-sdk'
 import { WalletType } from '../../../../types/WalletType'
 import { Wallet } from '../../../../types/Wallet'
@@ -5,6 +6,12 @@ import { ShieldedTokenPool, ShieldedTokenSigner } from '../../../../types/Shield
 import { IdentitiesRepository } from '../../../repository/IdentitiesRepository'
 import { KeypairRepository } from '../../../repository/KeypairRepository'
 import { deriveIdentityPrivateKey, deriveKeystorePrivateKey } from '../../../../utils'
+
+export const assertTokenNetwork = (sdk: DashPlatformSDK, network: NetworkType): void => {
+  if (sdk.getNetwork() !== network) {
+    throw new Error(`Token operation requires the SDK on ${network}`)
+  }
+}
 
 /**
  * The token pool a token id belongs to. A token is one position inside one data
@@ -33,7 +40,9 @@ export const resolveTokenSigner = async (
   pool: ShieldedTokenPool,
   params: { identity: string, keyId: number, password: string, userFeeIncrease?: number }
 ): Promise<ShieldedTokenSigner> => {
-  const identity = await identitiesRepository.getByIdentifier(params.identity)
+  assertTokenNetwork(sdk, wallet.network)
+  const scope = { network: wallet.network, walletId: wallet.walletId }
+  const identity = await identitiesRepository.forScope(scope).getByIdentifier(params.identity)
 
   if (identity == null) {
     throw new Error(`Identity with identifier ${params.identity} not found`)
@@ -44,6 +53,9 @@ export const resolveTokenSigner = async (
   if (wallet.type === WalletType.keystore) {
     privateKey = await deriveKeystorePrivateKey(wallet, params.password, params.identity, params.keyId, keypairRepository)
   } else if (wallet.type === WalletType.seedphrase) {
+    if (!Number.isSafeInteger(identity.index) || (identity.index) < 0) {
+      throw new Error(`Identity ${params.identity} has no valid derivation index`)
+    }
     privateKey = await deriveIdentityPrivateKey(wallet, params.password, identity.index, params.keyId, sdk)
   } else {
     throw new Error('Unsupported wallet type')
@@ -51,6 +63,7 @@ export const resolveTokenSigner = async (
 
   // The public key comes from the identity as Platform holds it: the transition is
   // verified against that key, and its security level has to allow a token action.
+  assertTokenNetwork(sdk, wallet.network)
   const identityWASM = await sdk.identities.getIdentityByIdentifier(params.identity)
   const identityPublicKey = identityWASM.getPublicKeyById(params.keyId)
 
@@ -58,6 +71,7 @@ export const resolveTokenSigner = async (
     throw new Error(`Identity ${params.identity} has no public key with id ${params.keyId}`)
   }
 
+  assertTokenNetwork(sdk, wallet.network)
   const identityContractNonce = await sdk.identities.getIdentityContractNonce(params.identity, pool.dataContractId)
 
   return {
