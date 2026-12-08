@@ -54,6 +54,33 @@ export interface StateTransitionsStoreSchema {
   [hash: string]: StateTransitionStoreSchema
 }
 
+// A message a website asked this wallet to sign, one storage key each.
+export interface MessageSignatureStoreSchema {
+  id: string
+  origin: string
+  message: string
+  // Core address of the wallet whose key signs.
+  address: string
+  status: string
+  signature: string | null
+  error: string | null
+  createdAt: number
+  resolvedAt: number | null
+}
+
+// A transaction a website asked this wallet to sign, one storage key each.
+export interface CoreTransactionSignatureStoreSchema {
+  id: string
+  origin: string
+  hex: string
+  status: string
+  signedHex: string | null
+  txid: string | null
+  error: string | null
+  createdAt: number
+  resolvedAt: number | null
+}
+
 export interface StateTransitionStoreSchema {
   unsignedHash: string
   signedHash: string | null
@@ -173,4 +200,18 @@ export interface AssetLockFundingAddressesSchema {
 
 export interface WalletSettingsStoreSchema {
   hideBalance: boolean
+}
+
+// A website's address request, one storage key each.
+export interface AddressRequestStoreSchema {
+  id: string
+  origin: string
+  // AddressRequestType: receive or send.
+  type: string
+  status: string
+  // What the user granted, absent until they approve.
+  addresses: string[] | null
+  error: string | null
+  createdAt: number
+  resolvedAt: number | null
 }

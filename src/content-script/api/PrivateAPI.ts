@@ -34,6 +34,19 @@ import { RemoveIdentityPrivateKeyHandler } from './private/identities/removePriv
 import { GetAllAppConnectsHandler } from './private/appConnect/getAllAppConnects'
 import { RemoveAppConnectHandler } from './private/appConnect/removeAppConnect'
 import { SetAppConnectIdentitiesHandler } from './private/appConnect/setAppConnectIdentities'
+import { PaymentRequestsRepository } from '../repository/PaymentRequestsRepository'
+import { GetPaymentRequestHandler } from './private/payments/getPaymentRequest'
+import { EstimatePaymentRequestHandler } from './private/payments/estimatePaymentRequest'
+import { ApprovePaymentRequestHandler } from './private/payments/approvePaymentRequest'
+import { RejectPaymentRequestHandler } from './private/payments/rejectPaymentRequest'
+import { CoreTransactionSignaturesRepository } from '../repository/CoreTransactionSignaturesRepository'
+import { GetCoreTransactionSignatureHandler } from './private/coreTransactionSignatures/getCoreTransactionSignature'
+import { ApproveCoreTransactionSignatureHandler } from './private/coreTransactionSignatures/approveCoreTransactionSignature'
+import { RejectCoreTransactionSignatureHandler } from './private/coreTransactionSignatures/rejectCoreTransactionSignature'
+import { GetMessageSignatureHandler } from './private/messageSignatures/getMessageSignature'
+import { ApproveMessageSignatureHandler } from './private/messageSignatures/approveMessageSignature'
+import { RejectMessageSignatureHandler } from './private/messageSignatures/rejectMessageSignature'
+import { MessageSignaturesRepository } from '../repository/MessageSignaturesRepository'
 import { ExportPrivateKeyHandler } from './private/identities/exportPrivateKey'
 import { RegisterUsernameHandler } from './private/identities/registerUsername'
 import { ImportMasternodeIdentityHandler } from './private/identities/importMasternodeIdentity'
@@ -50,6 +63,7 @@ import { ShieldFromWalletHandler } from './private/wallet/shieldFromWallet'
 import { TopUpIdentityFromWalletHandler } from './private/identities/topUpIdentityFromWallet'
 import { FundPlatformAddressFromWalletHandler } from './private/wallet/fundPlatformAddressFromWallet'
 import { PendingAssetLocksRepository } from '../repository/PendingAssetLocksRepository'
+import { AddressRequestsRepository } from '../repository/AddressRequestsRepository'
 import { RegisterIdentityFromWalletHandler } from './private/identities/registerIdentityFromWallet'
 import { ListPendingAssetLocksHandler } from './private/assetLocks/listPendingAssetLocks'
 import { DiscardAssetLockFundingHandler } from './private/assetLocks/discardAssetLockFunding'
@@ -67,6 +81,9 @@ import { GetSettingsHandler } from './private/settings/getSettings'
 import { SetSettingsHandler } from './private/settings/setSettings'
 import { InitAccountXpubsHandler } from './private/wallet/initAccountXpubs'
 import { GetCoreReceiveAddressHandler } from './private/core/getCoreReceiveAddress'
+import { GetAddressRequestHandler } from './private/addressRequests/getAddressRequest'
+import { ApproveAddressRequestHandler } from './private/addressRequests/approveAddressRequest'
+import { RejectAddressRequestHandler } from './private/addressRequests/rejectAddressRequest'
 import { ListCoreAddressesHandler } from './private/core/listCoreAddresses'
 import { GetCoreBalanceHandler } from './private/core/getCoreBalance'
 import { GetCoreTransactionsHandler } from './private/core/getCoreTransactions'
@@ -152,12 +169,16 @@ export class PrivateAPI extends MessageDispatcher {
     const keypairRepository = new KeypairRepository(this.storageAdapter, this.sdk)
     const stateTransitionsRepository = new StateTransitionsRepository(this.storageAdapter)
     const appConnectRepository = new AppConnectRepository(this.storageAdapter)
+    const messageSignaturesRepository = new MessageSignaturesRepository(this.storageAdapter)
     const assetLockFundingAddressesRepository = new AssetLockFundingAddressesRepository(this.storageAdapter)
     const walletSettingsRepository = new WalletSettingsRepository(this.storageAdapter)
     const pendingAssetLocksRepository = new PendingAssetLocksRepository(this.storageAdapter)
+    const addressRequestsRepository = new AddressRequestsRepository(this.storageAdapter)
     const coreExplorer = new CoreExplorerService()
     const coreUtxos = new CoreUtxosService(this.sdk, coreExplorer)
     const coreSpend = new CoreSpendService(this.sdk, this.coreSDK, coreUtxos)
+    const paymentRequestsRepository = new PaymentRequestsRepository(this.storageAdapter)
+    const coreTransactionSignaturesRepository = new CoreTransactionSignaturesRepository(this.storageAdapter)
     const assetLockFunding = new AssetLockFundingService(coreExplorer, coreSpend)
     const assetLock = new AssetLockService(this.sdk, this.coreSDK)
     const shielded = new ShieldedService(this.storageAdapter, this.sdk)
@@ -226,6 +247,16 @@ export class PrivateAPI extends MessageDispatcher {
       [MessagingMethods.APPROVE_APP_CONNECT]: new ApproveAppConnectHandler(appConnectRepository, identitiesRepository),
       [MessagingMethods.REJECT_APP_CONNECT]: new RejectAppConnectHandler(appConnectRepository),
       [MessagingMethods.SET_APP_CONNECT_IDENTITIES]: new SetAppConnectIdentitiesHandler(appConnectRepository, identitiesRepository),
+      [MessagingMethods.GET_PAYMENT_REQUEST]: new GetPaymentRequestHandler(paymentRequestsRepository, walletRepository),
+      [MessagingMethods.ESTIMATE_PAYMENT_REQUEST]: new EstimatePaymentRequestHandler(paymentRequestsRepository, walletRepository, coreSpend),
+      [MessagingMethods.APPROVE_PAYMENT_REQUEST]: new ApprovePaymentRequestHandler(paymentRequestsRepository, walletRepository, coreSpend, coreExplorer),
+      [MessagingMethods.REJECT_PAYMENT_REQUEST]: new RejectPaymentRequestHandler(paymentRequestsRepository),
+      [MessagingMethods.GET_CORE_TRANSACTION_SIGNATURE]: new GetCoreTransactionSignatureHandler(coreTransactionSignaturesRepository, walletRepository, coreSpend),
+      [MessagingMethods.APPROVE_CORE_TRANSACTION_SIGNATURE]: new ApproveCoreTransactionSignatureHandler(coreTransactionSignaturesRepository, walletRepository, coreSpend),
+      [MessagingMethods.REJECT_CORE_TRANSACTION_SIGNATURE]: new RejectCoreTransactionSignatureHandler(coreTransactionSignaturesRepository),
+      [MessagingMethods.GET_MESSAGE_SIGNATURE]: new GetMessageSignatureHandler(messageSignaturesRepository),
+      [MessagingMethods.APPROVE_MESSAGE_SIGNATURE]: new ApproveMessageSignatureHandler(messageSignaturesRepository, walletRepository, this.sdk, coreExplorer),
+      [MessagingMethods.REJECT_MESSAGE_SIGNATURE]: new RejectMessageSignatureHandler(messageSignaturesRepository),
       [MessagingMethods.REGISTER_USERNAME]: new RegisterUsernameHandler(identitiesRepository, walletRepository, keypairRepository, this.sdk),
       [MessagingMethods.CREATE_STATE_TRANSITION]: new CreateStateTransitionHandler(stateTransitionsRepository),
       [MessagingMethods.CREATE_IDENTITY_PRIVATE_KEY]: new CreateIdentityPrivateKeyHandler(walletRepository, identitiesRepository, keypairRepository, this.storageAdapter, stateTransitionsRepository, this.sdk),
@@ -245,7 +276,8 @@ export class PrivateAPI extends MessageDispatcher {
         assetLockFunding,
         requestAssetLockFundingAddress,
         registerIdentity,
-        this.sdk
+        this.sdk,
+        this.coreSDK
       ),
       [MessagingMethods.TOP_UP_IDENTITY]: topUpIdentity,
       [MessagingMethods.TOP_UP_IDENTITY_FROM_WALLET]: new TopUpIdentityFromWalletHandler(
@@ -261,6 +293,9 @@ export class PrivateAPI extends MessageDispatcher {
       [MessagingMethods.GET_SETTINGS]: new GetSettingsHandler(walletSettingsRepository),
       [MessagingMethods.SET_SETTINGS]: new SetSettingsHandler(walletSettingsRepository),
       [MessagingMethods.GET_CORE_RECEIVE_ADDRESS]: new GetCoreReceiveAddressHandler(walletRepository, coreExplorer, this.sdk),
+      [MessagingMethods.GET_ADDRESS_REQUEST]: new GetAddressRequestHandler(addressRequestsRepository, walletRepository, coreExplorer, coreUtxos, this.sdk),
+      [MessagingMethods.APPROVE_ADDRESS_REQUEST]: new ApproveAddressRequestHandler(addressRequestsRepository, walletRepository, coreExplorer, coreUtxos, this.sdk),
+      [MessagingMethods.REJECT_ADDRESS_REQUEST]: new RejectAddressRequestHandler(addressRequestsRepository),
       [MessagingMethods.LIST_CORE_ADDRESSES]: new ListCoreAddressesHandler(walletRepository, coreExplorer, this.sdk),
       [MessagingMethods.GET_CORE_BALANCE]: new GetCoreBalanceHandler(walletRepository, coreExplorer, coreUtxos),
       [MessagingMethods.LIST_CORE_UTXOS]: new ListCoreUtxosHandler(walletRepository, coreUtxos),

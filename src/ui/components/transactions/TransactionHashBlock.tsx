@@ -35,7 +35,7 @@ export default function TransactionHashBlock ({
 }: TransactionHashBlockProps): React.JSX.Element {
   const isFull = variant === 'full'
   const openExplorer = (): void => {
-    window.open(explorerUrl ?? `${PLATFORM_EXPLORER_URLS[network].explorer}/transaction/${hash}`, '_blank')
+    window.open(explorerUrl ?? `${PLATFORM_EXPLORER_URLS[network].explorer}/transaction/${hash}`, '_blank', 'noopener,noreferrer')
   }
 
   return (
@@ -48,13 +48,13 @@ export default function TransactionHashBlock ({
           <Text size='sm'>{label}</Text>
         </div>
       )}
-      <div className='flex justify-between gap-2'>
+      <div className={`flex justify-between gap-2${isFull ? '' : ' w-full min-w-0'}`}>
         <Identifier
           weight='medium'
           highlight='both'
-          ellipsis={!isFull}
+          middleEllipsis={isFull ? undefined : 'auto'}
           linesAdjustment={isFull ? false : undefined}
-          className='flex-grow'
+          className={isFull ? 'flex-grow' : 'min-w-0 flex-1'}
         >
           {hash}
         </Identifier>
@@ -63,6 +63,9 @@ export default function TransactionHashBlock ({
           <div className='flex items-center gap-2 flex-shrink-0'>
             {showExplorerLink && (
               <Button
+                type='button'
+                aria-label='View in explorer'
+                title='View in explorer'
                 colorScheme='lightGray'
                 size='sm'
                 className='!min-h-0 !p-1 w-[1.25rem] h-[1.25rem] rounded-[0.25rem]'
@@ -72,6 +75,8 @@ export default function TransactionHashBlock ({
               </Button>
             )}
             <Button
+              type='button'
+              aria-label='Copy transaction hash'
               colorScheme='lightGray'
               size='sm'
               className='!min-h-0 !p-1 w-[1.25rem] h-[1.25rem] rounded-[0.25rem]'

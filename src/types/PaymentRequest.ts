@@ -1,0 +1,60 @@
+import { NetworkType } from './NetworkType'
+import { PaymentRequestStatus } from './enums/PaymentRequestStatus'
+import { TransferResult } from './TransferResult'
+
+// The transaction a confirmation signed, kept with its bytes until the payment
+// completes: a repeat sends the very same transaction instead of paying again.
+export interface SignedPaymentTransaction {
+  txid: string
+  hex: string
+}
+
+/**
+ * A website's request to pay an address, and everything that happened to it.
+ *
+ * Bound at creation to the origin that asked and to the wallet and network that
+ * were current then. Nothing about it is the website's to change afterwards:
+ * the address and amount the user confirms are the ones stored here.
+ */
+export interface PaymentRequest {
+  id: string
+  // As the browser reported it for the message, never as the page named itself.
+  origin: string
+  network: NetworkType
+  walletId: string
+  // A Core address of `network`.
+  address: string
+  // What the recipient receives, in duffs. Fees come on top.
+  amountDuffs: string
+  // The Core address the payment must come out of, as the website asked. Bound
+  // here at creation like the address and the amount: what the user confirms on
+  // the screen is what is spent. Null means the wallet picks inputs itself.
+  fromAddress: string | null
+  status: PaymentRequestStatus
+  createdAt: number
+  // The fee the user confirmed, in duffs. A payment that would cost more is
+  // stopped before it is sent and shown to the user again.
+  feeDuffs: string | null
+  transaction: SignedPaymentTransaction | null
+  result: TransferResult | null
+  // Why it was rejected or failed, or what went wrong in the attempt that left
+  // it pending or processing.
+  error: string | null
+}
+
+// What the website that asked may know about its request.
+export interface PaymentRequestView {
+  id: string
+  status: PaymentRequestStatus
+  result: TransferResult | null
+  error: string | null
+}
+
+// Written by the website's side only, and under its own key, so that it never
+// races the backend's writes to the request itself.
+export type PaymentCancellationReason = 'closed' | 'expired' | 'contextChanged'
+
+export interface PaymentCancellation {
+  reason: PaymentCancellationReason
+  cancelledAt: number
+}

@@ -33,9 +33,9 @@ const getBaseUrl = (network: NetworkType = 'testnet'): string => {
 }
 
 export class PlatformExplorerClient {
-  async fetchIdentity (identityId: string, network: NetworkType = 'testnet'): Promise<IdentityApiData> {
+  async fetchIdentity (identityId: string, network: NetworkType = 'testnet', signal?: AbortSignal): Promise<IdentityApiData> {
     const baseUrl = getBaseUrl(network)
-    const response = await fetch(`${baseUrl}/identity/${identityId}`)
+    const response = await fetch(`${baseUrl}/identity/${identityId}`, { signal })
 
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`)

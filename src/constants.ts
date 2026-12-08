@@ -79,6 +79,16 @@ export const CORE_FEE_PER_BYTE = 1n
 // input) * 3000 duffs/kB dustRelayFee. Outputs at or below it are non-standard,
 // so an amount that small is rejected and change that small is dropped into the fee.
 export const CORE_DUST_THRESHOLD = 546n
+
+// ── Website payment requests ─────────────────────────────────────────────────
+// How long a request waits for the user. After that the website stops waiting
+// and the backend refuses to confirm it.
+export const PAYMENT_REQUEST_TTL_MS = 10 * 60 * 1000
+// How long the website waits for a payment the user confirmed to be sent.
+export const PAYMENT_PROCESSING_TIMEOUT_MS = BLOCKCHAIN_MESSAGING_TIMEOUT
+export const PAYMENT_POLL_INTERVAL_MS = 500
+// Core's MAX_MONEY: no amount above it is a valid payment.
+export const MAX_PAYMENT_DUFFS = 21_000_000n * 100_000_000n
 // dashscan takes the address list in the query string; chunk it so a wallet with
 // many used addresses cannot blow the URL length limit.
 export const CORE_UTXO_ADDRESS_BATCH = 50
@@ -211,6 +221,15 @@ export const MAX_STATE_TRANSITION_SIZE_BASE64 = 512 * 1024
 export const MAX_STATE_TRANSITIONS_SIZE_BASE64 = 4 * 1024 * 1024
 export const MAX_STORED_STATE_TRANSITIONS = 200
 
+// A transaction a website hands over to be signed. The bound is generous for a
+// payment and far below what a node would relay, so what it stops is a page
+// filling the wallet's storage rather than an honest transaction.
+export const MAX_SIGNED_CORE_TRANSACTION_HEX = 200 * 1024
+
+// A signed message is something a person reads before approving, so it is
+// bounded by what a human will actually read rather than by storage.
+export const MAX_SIGNED_MESSAGE_LENGTH = 4096
+
 // ── Auto-lock ────────────────────────────────────────────────────────────────
 // Idle time after which the UI asks for the password again.
 export const AUTO_LOCK_TIMEOUT_MS = 15 * 60 * 1000
@@ -218,3 +237,13 @@ export const AUTO_LOCK_TIMEOUT_MS = 15 * 60 * 1000
 export const AUTO_LOCK_TOUCH_THROTTLE_MS = 30 * 1000
 // How often an open UI re-checks whether the session went stale.
 export const AUTO_LOCK_CHECK_INTERVAL_MS = 30 * 1000
+
+// ── Address requests ─────────────────────────────────────────────────────────
+// A website asked for an address and the user has not decided yet. Long enough
+// that a window left open over a coffee break still works.
+export const ADDRESS_REQUEST_PENDING_TTL_MS = 60 * 60 * 1000
+// How long an answered request stays readable. The page gives up at
+// MESSAGING_TIMEOUT, so past that nobody is waiting for this answer any more
+// and the next ask is a new question - the wallet's receive address may have
+// moved on, and the user agreed to that disclosure, not to every later one.
+export const ADDRESS_REQUEST_RESOLVED_TTL_MS = MESSAGING_TIMEOUT

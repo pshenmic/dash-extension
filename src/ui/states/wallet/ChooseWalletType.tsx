@@ -7,7 +7,7 @@ import {
 import { useNavigate, useOutletContext } from 'react-router-dom'
 import type { OutletContext } from '../../types/OutletContext'
 import { WalletType } from '../../../types'
-import { useExtensionAPI } from '../../hooks/useExtensionAPI'
+import { useExtensionAPI } from '../../hooks'
 import { TitleBlock } from '../../components/layout/TitleBlock'
 import { SelectableCard } from '../../components/controls'
 

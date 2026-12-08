@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { Text, Button, Input, Switch } from 'dash-ui-kit/react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
-import { useExtensionAPI } from '../../hooks/useExtensionAPI'
+import { useExtensionAPI } from '../../hooks'
 import type { OutletContext } from '../../types/OutletContext'
 import { WalletType } from '../../../types'
 import { withAccessControl } from '../../components/auth/withAccessControl'

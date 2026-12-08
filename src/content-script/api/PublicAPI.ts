@@ -6,10 +6,22 @@ import { MessagingMethods } from '../../types/enums/MessagingMethods'
 import { PublicAPIHandler } from './PublicAPIHandler'
 import { ConnectAppHandler } from './public/connectApp'
 import { RequestStateTransitionApprovalHandler } from './public/requestStateTransitionApproval'
+import { GetCoreBalanceHandler } from './public/getCoreBalance'
+import { RequestTransferHandler } from './public/requestTransfer'
+import { GetTransferStatusHandler } from './public/getTransferStatus'
+import { CancelTransferRequestHandler } from './public/cancelTransferRequest'
+import { PaymentRequestsRepository } from '../repository/PaymentRequestsRepository'
+import { SignCoreTransactionHandler } from './public/signCoreTransaction'
+import { CoreTransactionSignaturesRepository } from '../repository/CoreTransactionSignaturesRepository'
+import { SignMessageHandler } from './public/signMessage'
+import { MessageSignaturesRepository } from '../repository/MessageSignaturesRepository'
+import { RequestAddressHandler } from './public/requestAddress'
+import { AddressRequestsRepository } from '../repository/AddressRequestsRepository'
 import { IdentitiesRepository } from '../repository/IdentitiesRepository'
 import { WalletRepository } from '../repository/WalletRepository'
 import { StateTransitionsRepository } from '../repository/StateTransitionsRepository'
 import type { StateTransitionInspector } from '../../types/StateTransitionInspection'
+import type { CoreBalanceReader } from '../../types/CoreBalanceReader'
 
 /**
  * The entire interface a webpage talks to, served beside the website.
@@ -20,12 +32,10 @@ import type { StateTransitionInspector } from '../../types/StateTransitionInspec
  * content script shares the website's document and never has it, so the import
  * itself throws.
  *
- * Business logic stays here. The one thing that genuinely needs the SDK —
- * decoding a serialized state transition into its owner and unsigned hash —
- * is asked of the offscreen document through `inspectStateTransition` (see
- * backend/inspectStateTransition.ts). The values that come back are the
- * extension's own decode,
- * so the grant check below still cannot be steered by the page.
+ * Website authorization and response filtering stay here. SDK-dependent
+ * transition inspection and Core balance reads run in the offscreen backend
+ * through the supplied readers. Transition ownership comes from the extension's
+ * own decode, so the grant check cannot be steered by the page.
  */
 export class PublicAPI {
   storageAdapter: StorageAdapter
@@ -33,12 +43,16 @@ export class PublicAPI {
   identitiesRepository: IdentitiesRepository
   walletRepository: WalletRepository
   stateTransitionsRepository: StateTransitionsRepository
+  paymentRequestsRepository: PaymentRequestsRepository
+  coreTransactionSignaturesRepository: CoreTransactionSignaturesRepository
+  messageSignaturesRepository: MessageSignaturesRepository
+  addressRequestsRepository: AddressRequestsRepository
 
   handlers: {
     [key: string]: PublicAPIHandler
   }
 
-  constructor (storageAdapter: StorageAdapter, inspectStateTransition: StateTransitionInspector) {
+  constructor (storageAdapter: StorageAdapter, inspectStateTransition: StateTransitionInspector, readCoreBalance: CoreBalanceReader) {
     this.storageAdapter = storageAdapter
 
     const appConnectRepository = new AppConnectRepository(storageAdapter)
@@ -48,10 +62,21 @@ export class PublicAPI {
     this.identitiesRepository = identitiesRepository
     this.walletRepository = new WalletRepository(storageAdapter, identitiesRepository)
     this.stateTransitionsRepository = new StateTransitionsRepository(storageAdapter)
+    this.paymentRequestsRepository = new PaymentRequestsRepository(storageAdapter)
+    this.coreTransactionSignaturesRepository = new CoreTransactionSignaturesRepository(storageAdapter)
+    this.messageSignaturesRepository = new MessageSignaturesRepository(storageAdapter)
+    this.addressRequestsRepository = new AddressRequestsRepository(storageAdapter)
 
     this.handlers = {
       [MessagingMethods.CONNECT_APP]: new ConnectAppHandler(appConnectRepository, identitiesRepository, this.walletRepository, storageAdapter),
-      [MessagingMethods.REQUEST_STATE_TRANSITION_APPROVAL]: new RequestStateTransitionApprovalHandler(this.stateTransitionsRepository, inspectStateTransition)
+      [MessagingMethods.REQUEST_STATE_TRANSITION_APPROVAL]: new RequestStateTransitionApprovalHandler(this.stateTransitionsRepository, inspectStateTransition),
+      [MessagingMethods.GET_CORE_BALANCE]: new GetCoreBalanceHandler(readCoreBalance, storageAdapter),
+      [MessagingMethods.REQUEST_TRANSFER]: new RequestTransferHandler(this.paymentRequestsRepository, this.walletRepository),
+      [MessagingMethods.GET_TRANSFER_STATUS]: new GetTransferStatusHandler(this.paymentRequestsRepository, this.walletRepository),
+      [MessagingMethods.CANCEL_TRANSFER_REQUEST]: new CancelTransferRequestHandler(this.paymentRequestsRepository),
+      [MessagingMethods.SIGN_CORE_TRANSACTION]: new SignCoreTransactionHandler(this.coreTransactionSignaturesRepository, this.walletRepository),
+      [MessagingMethods.SIGN_MESSAGE]: new SignMessageHandler(this.messageSignaturesRepository, this.walletRepository),
+      [MessagingMethods.REQUEST_ADDRESS]: new RequestAddressHandler(this.addressRequestsRepository, this.walletRepository)
     }
   }
 

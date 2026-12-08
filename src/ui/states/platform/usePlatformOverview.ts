@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useAsyncState, useInfiniteTransactions, usePlatformExplorerClient } from '../../hooks'
-import type { InfiniteTransactionsState } from '../../hooks'
+import { useAsyncState, useInfiniteTransactions, usePlatformExplorerClient, type InfiniteTransactionsState } from '../../hooks'
 import { createIdentitySource } from '../transactions/sources/identitySource'
 import { mergeSources } from '../transactions/sources/mergeSources'
 import { transactionsSourceKey, type TransactionsSource } from '../transactions/types'

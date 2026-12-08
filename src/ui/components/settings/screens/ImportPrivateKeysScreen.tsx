@@ -4,8 +4,7 @@ import type { SettingsScreenProps, ScreenConfig } from '../types'
 import { PrivateKeyInput, PrivateKeyInputData } from '../../keys'
 import { processPrivateKey, ProcessedPrivateKey } from '../../../../utils'
 import { Network } from '../../../../types/enums/Network'
-import { useSdk } from '../../../hooks/useSdk'
-import { useExtensionAPI } from '../../../hooks/useExtensionAPI'
+import { useSdk, useExtensionAPI } from '../../../hooks'
 import { NetworkType } from '../../../../types'
 
 export const importPrivateKeysScreenConfig: ScreenConfig = {
