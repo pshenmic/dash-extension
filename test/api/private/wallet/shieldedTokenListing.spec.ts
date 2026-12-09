@@ -42,7 +42,11 @@ describe('listing and pricing shielded tokens', () => {
     walletRepository = {
       getCurrent: jest.fn(async () => ({ walletId: 'wallet1', type: 'seedphrase', network: 'testnet' }))
     }
-    sdk = { getNetwork: jest.fn(() => 'testnet'), utils: { validateIdentifier: jest.fn(() => true) } }
+    sdk = {
+      getNetwork: jest.fn(() => 'testnet'),
+      utils: { validateIdentifier: jest.fn(() => true) },
+      tokens: { getTokenContractInfo: jest.fn(async () => ({ dataContractId: { base58: () => 'contract' }, tokenContractPosition: 0 })) }
+    }
 
     shielded = new ShieldedService(storage as any, sdk)
     jest.spyOn(shielded, 'forNetwork').mockReturnValue(shielded)
@@ -102,6 +106,49 @@ describe('listing and pricing shielded tokens', () => {
       expect(handler.validatePayload({ password: '' })).toMatch(/Password/)
       sdk.utils.validateIdentifier.mockReturnValue(false)
       expect(handler.validatePayload({ password: 'test', tokenIds: ['nope'] })).toMatch(/token identifiers/)
+    })
+  })
+
+  describe('a token looked up by hand', () => {
+    const handle = async (payload: any): Promise<any> =>
+      await new GetShieldedTokenBalancesHandler(walletRepository, tokens, sdk, shielded)
+        .handle(event('GET_SHIELDED_TOKEN_BALANCES', payload))
+
+    it('is kept with remember and listed next time without tokenIds, even at zero', async () => {
+      jest.spyOn(shielded, 'tokenPoolBalance').mockResolvedValue({ balance: 0n, spendableNotes: 0 })
+
+      await handle({ password: 'test', tokenIds: [TOKEN_B], remember: true })
+      const { balances } = await handle({ password: 'test' })
+
+      expect(sdk.tokens.getTokenContractInfo).toHaveBeenCalledWith(TOKEN_B)
+      expect(balances).toEqual([{ tokenId: TOKEN_B, balance: '0', spendableNotes: 0 }])
+    })
+
+    it('is not kept without remember', async () => {
+      jest.spyOn(shielded, 'tokenPoolBalance').mockResolvedValue({ balance: 5n, spendableNotes: 1 })
+
+      await handle({ password: 'test', tokenIds: [TOKEN_B] })
+
+      expect(await tokens.getAll()).toEqual([])
+      expect(sdk.tokens.getTokenContractInfo).not.toHaveBeenCalled()
+    })
+
+    it('is not kept when no such token exists', async () => {
+      sdk.tokens.getTokenContractInfo.mockRejectedValueOnce(new Error('ContractInfo not found'))
+      const balance = jest.spyOn(shielded, 'tokenPoolBalance')
+
+      await expect(handle({ password: 'test', tokenIds: [TOKEN_B], remember: true })).rejects.toThrow('ContractInfo not found')
+
+      expect(balance).not.toHaveBeenCalled()
+      expect(await tokens.getAll()).toEqual([])
+    })
+
+    it('needs the tokens to keep', () => {
+      const handler = new GetShieldedTokenBalancesHandler(walletRepository, tokens, sdk, shielded)
+
+      expect(handler.validatePayload({ password: 'test', remember: true })).toMatch(/tokenIds/)
+      expect(handler.validatePayload({ password: 'test', tokenIds: [TOKEN_A], remember: 'yes' as any })).toMatch(/boolean/)
+      expect(handler.validatePayload({ password: 'test', tokenIds: [TOKEN_A], remember: true })).toBeNull()
     })
   })
 

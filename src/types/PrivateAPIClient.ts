@@ -889,9 +889,10 @@ export class PrivateAPIClient {
 
   // Everything this wallet holds across token pools. Without `tokenIds` it
   // answers for the tokens the wallet has used itself; one pool is one read of
-  // its whole note set, so a long list is a slow call.
-  async getShieldedTokenBalances (password: string, tokenIds?: string[], account?: number): Promise<GetShieldedTokenBalancesResponse> {
-    const payload: GetShieldedTokenBalancesPayload = { password, tokenIds, account }
+  // its whole note set, so a long list is a slow call. `remember` keeps the
+  // named tokens in that list, for a token the user looked up by hand.
+  async getShieldedTokenBalances (password: string, tokenIds?: string[], account?: number, remember?: boolean): Promise<GetShieldedTokenBalancesResponse> {
+    const payload: GetShieldedTokenBalancesPayload = { password, tokenIds, account, remember }
 
     return await this._rpcCall(MessagingMethods.GET_SHIELDED_TOKEN_BALANCES, payload)
   }
