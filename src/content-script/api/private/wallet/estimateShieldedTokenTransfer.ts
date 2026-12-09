@@ -48,7 +48,11 @@ export class EstimateShieldedTokenTransferHandler implements APIHandler {
     const account = payload.account ?? 0
     const seed = shielded.deriveSeed(wallet, payload.password)
 
-    const { unspent } = await shielded.loadUnspentNotes(seed, wallet.network, account, payload.fromAddresses, payload.tokenId)
+    // An empty pool is an answer here: nothing to send, so zero is the most.
+    const { unspent: own } = await shielded.unspentNotes(seed, account, payload.tokenId)
+    const unspent = payload.fromAddresses != null
+      ? shielded.filterNotesByAddress(own, payload.fromAddresses, wallet.network)
+      : own
 
     const balance = unspent.reduce((total, note) => total + note.note.value, 0n)
     const max = maxShieldedTokenSpend(unspent)

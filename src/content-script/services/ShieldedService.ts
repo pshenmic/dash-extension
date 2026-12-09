@@ -355,14 +355,14 @@ export class ShieldedService {
     return notes.filter(recoveredNote => wanted.has(recoveredNote.note.address.toBech32m(network)))
   }
 
-  // Reads the pool, recovers this wallet's notes and keeps the unspent ones.
-  // `fromAddresses` restricts them to those source addresses.
-  async loadUnspentNotes (seed: Uint8Array, network: NetworkType, account: number, fromAddresses?: string[], tokenId?: string): Promise<UnspentShieldedNotes> {
+  // Reads the pool and recovers this wallet's notes, telling the unspent ones
+  // apart. None at all is an answer here, not an error.
+  async unspentNotes (seed: Uint8Array, account: number, tokenId?: string): Promise<{ allNotes: ShieldedEncryptedNote[], recovered: RecoveredNoteWASM[], unspent: RecoveredNoteWASM[] }> {
     const allNotes = await this.fetchAllNotes(tokenId)
     const recovered = this.recoverOwnNotes(allNotes, seed, account)
 
     if (recovered.length === 0) {
-      throw new Error('No shielded notes available to spend')
+      return { allNotes, recovered, unspent: [] }
     }
 
     // Drop already-spent notes so they never enter a spend, matching how the
@@ -372,6 +372,18 @@ export class ShieldedService {
     const statuses = await this.nullifierStatuses(recovered.map(note => this.noteNullifier(note)), tokenId)
     const spent = new Set(statuses.filter(status => status.isSpent).map(status => bytesToHex(status.nullifier)))
     const unspent = recovered.filter(note => !spent.has(bytesToHex(this.noteNullifier(note))))
+
+    return { allNotes, recovered, unspent }
+  }
+
+  // The unspent notes a spend can be built from, refusing when there are none.
+  // `fromAddresses` restricts them to those source addresses.
+  async loadUnspentNotes (seed: Uint8Array, network: NetworkType, account: number, fromAddresses?: string[], tokenId?: string): Promise<UnspentShieldedNotes> {
+    const { allNotes, recovered, unspent } = await this.unspentNotes(seed, account, tokenId)
+
+    if (recovered.length === 0) {
+      throw new Error('No shielded notes available to spend')
+    }
 
     if (unspent.length === 0) {
       throw new Error('No unspent shielded notes available to spend')

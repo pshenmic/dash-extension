@@ -110,17 +110,16 @@ describe('listing and pricing shielded tokens', () => {
       await new EstimateShieldedTokenTransferHandler(walletRepository, sdk, shielded)
         .handle(event('ESTIMATE_SHIELDED_TOKEN_TRANSFER', payload))
 
+    const notes = [note(100n), note(50n), note(25n)]
+
     beforeEach(() => {
-      jest.spyOn(shielded, 'loadUnspentNotes').mockResolvedValue({
-        allNotes: [],
-        unspent: [note(100n), note(50n), note(25n)]
-      } as any)
+      jest.spyOn(shielded, 'unspentNotes').mockResolvedValue({ allNotes: [], recovered: notes, unspent: notes } as any)
     })
 
     it('reads the notes of that token pool, not the credit pool', async () => {
       await handle()
 
-      expect(shielded.loadUnspentNotes).toHaveBeenCalledWith(expect.any(Uint8Array), 'testnet', 0, undefined, TOKEN_A)
+      expect(shielded.unspentNotes).toHaveBeenCalledWith(expect.any(Uint8Array), 0, TOKEN_A)
     })
 
     it('prices the notes the amount would actually spend', async () => {
@@ -154,10 +153,27 @@ describe('listing and pricing shielded tokens', () => {
     })
 
     it('narrows to the source addresses it is given', async () => {
-      await handle({ tokenId: TOKEN_A, password: 'test', fromAddresses: ['orchardSource0'] })
+      const narrow = jest.spyOn(shielded, 'filterNotesByAddress').mockReturnValue([note(50n)] as any)
 
-      expect(shielded.loadUnspentNotes)
-        .toHaveBeenCalledWith(expect.any(Uint8Array), 'testnet', 0, ['orchardSource0'], TOKEN_A)
+      const { balance } = await handle({ tokenId: TOKEN_A, password: 'test', fromAddresses: ['orchardSource0'] })
+
+      expect(narrow).toHaveBeenCalledWith(notes, ['orchardSource0'], 'testnet')
+      expect(balance).toBe('50')
+    })
+
+    it('answers zero for an empty pool instead of failing, so Max can show it', async () => {
+      jest.spyOn(shielded, 'unspentNotes').mockResolvedValue({ allNotes: [], recovered: [], unspent: [] } as any)
+
+      const response = await handle()
+
+      expect(response).toMatchObject({ balance: '0', maxAmount: '0', notesCount: 0 })
+    })
+
+    it('still refuses an amount on an empty pool', async () => {
+      jest.spyOn(shielded, 'unspentNotes').mockResolvedValue({ allNotes: [], recovered: [], unspent: [] } as any)
+
+      await expect(handle({ tokenId: TOKEN_A, password: 'test', amount: '1' }))
+        .rejects.toThrow('Insufficient shielded token balance')
     })
 
     it('needs a token and a password', () => {
