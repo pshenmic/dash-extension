@@ -1,6 +1,7 @@
 import { installWebLocks } from '../../../helpers/webLocks'
 import { GetShieldedTokenBalancesHandler } from '../../../../src/content-script/api/private/wallet/getShieldedTokenBalances'
 import { EstimateShieldedTokenTransferHandler } from '../../../../src/content-script/api/private/wallet/estimateShieldedTokenTransfer'
+import { EstimateShieldTokenHandler } from '../../../../src/content-script/api/private/wallet/estimateShieldToken'
 import { ShieldedTokensRepository } from '../../../../src/content-script/repository/ShieldedTokensRepository'
 import { MemoryStorageAdapter } from '../../../../src/content-script/storage/memoryStorageAdapter'
 import { ShieldedService } from '../../../../src/content-script/services/ShieldedService'
@@ -149,6 +150,25 @@ describe('listing and pricing shielded tokens', () => {
       expect(handler.validatePayload({ password: 'test', remember: true })).toMatch(/tokenIds/)
       expect(handler.validatePayload({ password: 'test', tokenIds: [TOKEN_A], remember: 'yes' as any })).toMatch(/boolean/)
       expect(handler.validatePayload({ password: 'test', tokenIds: [TOKEN_A], remember: true })).toBeNull()
+    })
+  })
+
+  describe('what a shield will cost', () => {
+    it('is the token fee at zero notes, whatever the identity or amount', async () => {
+      const response = await new EstimateShieldTokenHandler(sdk)
+        .handle(event('ESTIMATE_SHIELD_TOKEN', { tokenId: TOKEN_A, identity: 'anyone', amount: '1000' }))
+
+      expect(response).toEqual({ tokenId: TOKEN_A, feeCredits: computeShieldedTokenFee(0).toString() })
+    })
+
+    it('covers what a shield cost on testnet', () => {
+      expect(computeShieldedTokenFee(0)).toBeGreaterThanOrEqual(119_812_840n)
+    })
+
+    it('needs a token identifier', () => {
+      sdk.utils.validateIdentifier.mockReturnValueOnce(false)
+
+      expect(new EstimateShieldTokenHandler(sdk).validatePayload({ tokenId: 'nope' })).toMatch(/token identifier/)
     })
   })
 
