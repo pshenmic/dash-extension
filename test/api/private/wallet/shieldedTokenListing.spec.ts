@@ -1,6 +1,7 @@
 import { installWebLocks } from '../../../helpers/webLocks'
 import { GetShieldedTokenBalancesHandler } from '../../../../src/content-script/api/private/wallet/getShieldedTokenBalances'
 import { EstimateShieldedTokenTransferHandler } from '../../../../src/content-script/api/private/wallet/estimateShieldedTokenTransfer'
+import { EstimateShieldTokenHandler } from '../../../../src/content-script/api/private/wallet/estimateShieldToken'
 import { ShieldedTokensRepository } from '../../../../src/content-script/repository/ShieldedTokensRepository'
 import { MemoryStorageAdapter } from '../../../../src/content-script/storage/memoryStorageAdapter'
 import { ShieldedService } from '../../../../src/content-script/services/ShieldedService'
@@ -42,7 +43,11 @@ describe('listing and pricing shielded tokens', () => {
     walletRepository = {
       getCurrent: jest.fn(async () => ({ walletId: 'wallet1', type: 'seedphrase', network: 'testnet' }))
     }
-    sdk = { getNetwork: jest.fn(() => 'testnet'), utils: { validateIdentifier: jest.fn(() => true) } }
+    sdk = {
+      getNetwork: jest.fn(() => 'testnet'),
+      utils: { validateIdentifier: jest.fn(() => true) },
+      tokens: { getTokenContractInfo: jest.fn(async () => ({ dataContractId: { base58: () => 'contract' }, tokenContractPosition: 0 })) }
+    }
 
     shielded = new ShieldedService(storage as any, sdk)
     jest.spyOn(shielded, 'forNetwork').mockReturnValue(shielded)
@@ -105,22 +110,83 @@ describe('listing and pricing shielded tokens', () => {
     })
   })
 
+  describe('a token looked up by hand', () => {
+    const handle = async (payload: any): Promise<any> =>
+      await new GetShieldedTokenBalancesHandler(walletRepository, tokens, sdk, shielded)
+        .handle(event('GET_SHIELDED_TOKEN_BALANCES', payload))
+
+    it('is kept with remember and listed next time without tokenIds, even at zero', async () => {
+      jest.spyOn(shielded, 'tokenPoolBalance').mockResolvedValue({ balance: 0n, spendableNotes: 0 })
+
+      await handle({ password: 'test', tokenIds: [TOKEN_B], remember: true })
+      const { balances } = await handle({ password: 'test' })
+
+      expect(sdk.tokens.getTokenContractInfo).toHaveBeenCalledWith(TOKEN_B)
+      expect(balances).toEqual([{ tokenId: TOKEN_B, balance: '0', spendableNotes: 0 }])
+    })
+
+    it('is not kept without remember', async () => {
+      jest.spyOn(shielded, 'tokenPoolBalance').mockResolvedValue({ balance: 5n, spendableNotes: 1 })
+
+      await handle({ password: 'test', tokenIds: [TOKEN_B] })
+
+      expect(await tokens.getAll()).toEqual([])
+      expect(sdk.tokens.getTokenContractInfo).not.toHaveBeenCalled()
+    })
+
+    it('is not kept when no such token exists', async () => {
+      sdk.tokens.getTokenContractInfo.mockRejectedValueOnce(new Error('ContractInfo not found'))
+      const balance = jest.spyOn(shielded, 'tokenPoolBalance')
+
+      await expect(handle({ password: 'test', tokenIds: [TOKEN_B], remember: true })).rejects.toThrow('ContractInfo not found')
+
+      expect(balance).not.toHaveBeenCalled()
+      expect(await tokens.getAll()).toEqual([])
+    })
+
+    it('needs the tokens to keep', () => {
+      const handler = new GetShieldedTokenBalancesHandler(walletRepository, tokens, sdk, shielded)
+
+      expect(handler.validatePayload({ password: 'test', remember: true })).toMatch(/tokenIds/)
+      expect(handler.validatePayload({ password: 'test', tokenIds: [TOKEN_A], remember: 'yes' as any })).toMatch(/boolean/)
+      expect(handler.validatePayload({ password: 'test', tokenIds: [TOKEN_A], remember: true })).toBeNull()
+    })
+  })
+
+  describe('what a shield will cost', () => {
+    it('is the token fee at zero notes, whatever the identity or amount', async () => {
+      const response = await new EstimateShieldTokenHandler(sdk)
+        .handle(event('ESTIMATE_SHIELD_TOKEN', { tokenId: TOKEN_A, identity: 'anyone', amount: '1000' }))
+
+      expect(response).toEqual({ tokenId: TOKEN_A, feeCredits: computeShieldedTokenFee(0).toString() })
+    })
+
+    it('covers what a shield cost on testnet', () => {
+      expect(computeShieldedTokenFee(0)).toBeGreaterThanOrEqual(119_812_840n)
+    })
+
+    it('needs a token identifier', () => {
+      sdk.utils.validateIdentifier.mockReturnValueOnce(false)
+
+      expect(new EstimateShieldTokenHandler(sdk).validatePayload({ tokenId: 'nope' })).toMatch(/token identifier/)
+    })
+  })
+
   describe('what a transfer will cost', () => {
     const handle = async (payload: any = { tokenId: TOKEN_A, password: 'test' }): Promise<any> =>
       await new EstimateShieldedTokenTransferHandler(walletRepository, sdk, shielded)
         .handle(event('ESTIMATE_SHIELDED_TOKEN_TRANSFER', payload))
 
+    const notes = [note(100n), note(50n), note(25n)]
+
     beforeEach(() => {
-      jest.spyOn(shielded, 'loadUnspentNotes').mockResolvedValue({
-        allNotes: [],
-        unspent: [note(100n), note(50n), note(25n)]
-      } as any)
+      jest.spyOn(shielded, 'unspentNotes').mockResolvedValue({ allNotes: [], recovered: notes, unspent: notes } as any)
     })
 
     it('reads the notes of that token pool, not the credit pool', async () => {
       await handle()
 
-      expect(shielded.loadUnspentNotes).toHaveBeenCalledWith(expect.any(Uint8Array), 'testnet', 0, undefined, TOKEN_A)
+      expect(shielded.unspentNotes).toHaveBeenCalledWith(expect.any(Uint8Array), 0, TOKEN_A)
     })
 
     it('prices the notes the amount would actually spend', async () => {
@@ -154,10 +220,27 @@ describe('listing and pricing shielded tokens', () => {
     })
 
     it('narrows to the source addresses it is given', async () => {
-      await handle({ tokenId: TOKEN_A, password: 'test', fromAddresses: ['orchardSource0'] })
+      const narrow = jest.spyOn(shielded, 'filterNotesByAddress').mockReturnValue([note(50n)] as any)
 
-      expect(shielded.loadUnspentNotes)
-        .toHaveBeenCalledWith(expect.any(Uint8Array), 'testnet', 0, ['orchardSource0'], TOKEN_A)
+      const { balance } = await handle({ tokenId: TOKEN_A, password: 'test', fromAddresses: ['orchardSource0'] })
+
+      expect(narrow).toHaveBeenCalledWith(notes, ['orchardSource0'], 'testnet')
+      expect(balance).toBe('50')
+    })
+
+    it('answers zero for an empty pool instead of failing, so Max can show it', async () => {
+      jest.spyOn(shielded, 'unspentNotes').mockResolvedValue({ allNotes: [], recovered: [], unspent: [] } as any)
+
+      const response = await handle()
+
+      expect(response).toMatchObject({ balance: '0', maxAmount: '0', notesCount: 0 })
+    })
+
+    it('still refuses an amount on an empty pool', async () => {
+      jest.spyOn(shielded, 'unspentNotes').mockResolvedValue({ allNotes: [], recovered: [], unspent: [] } as any)
+
+      await expect(handle({ tokenId: TOKEN_A, password: 'test', amount: '1' }))
+        .rejects.toThrow('Insufficient shielded token balance')
     })
 
     it('needs a token and a password', () => {

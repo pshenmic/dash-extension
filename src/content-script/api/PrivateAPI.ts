@@ -118,6 +118,7 @@ import { WithdrawShieldedToCoreHandler } from './private/wallet/withdrawShielded
 import { GetShieldedTokenBalanceHandler } from './private/wallet/getShieldedTokenBalance'
 import { GetShieldedTokenBalancesHandler } from './private/wallet/getShieldedTokenBalances'
 import { EstimateShieldedTokenTransferHandler } from './private/wallet/estimateShieldedTokenTransfer'
+import { EstimateShieldTokenHandler } from './private/wallet/estimateShieldToken'
 import { ShieldedTokensRepository } from '../repository/ShieldedTokensRepository'
 import { ShieldTokenHandler } from './private/wallet/shieldToken'
 import { UnshieldTokenHandler } from './private/wallet/unshieldToken'
@@ -349,6 +350,7 @@ export class PrivateAPI extends MessageDispatcher {
       [MessagingMethods.GET_SHIELDED_TOKEN_BALANCE]: new GetShieldedTokenBalanceHandler(walletRepository, this.sdk, shielded),
       [MessagingMethods.GET_SHIELDED_TOKEN_BALANCES]: new GetShieldedTokenBalancesHandler(walletRepository, shieldedTokensRepository, this.sdk, shielded),
       [MessagingMethods.ESTIMATE_SHIELDED_TOKEN_TRANSFER]: new EstimateShieldedTokenTransferHandler(walletRepository, this.sdk, shielded),
+      [MessagingMethods.ESTIMATE_SHIELD_TOKEN]: new EstimateShieldTokenHandler(this.sdk),
       [MessagingMethods.SHIELD_TOKEN]: new ShieldTokenHandler(walletRepository, shieldedTokensRepository, identitiesRepository, keypairRepository, this.sdk, shielded),
       [MessagingMethods.UNSHIELD_TOKEN]: new UnshieldTokenHandler(walletRepository, shieldedTokensRepository, identitiesRepository, keypairRepository, this.sdk, shielded),
       [MessagingMethods.SEND_SHIELDED_TOKEN_TRANSFER]: new SendShieldedTokenTransferHandler(walletRepository, shieldedTokensRepository, identitiesRepository, keypairRepository, this.sdk, shielded)

@@ -1,4 +1,4 @@
-import { assertTokenNetwork } from './shieldedTokenSigning'
+import { assertTokenNetwork, resolveTokenPool } from './shieldedTokenSigning'
 import { EventData } from '../../../../types/EventData'
 import { APIHandler } from '../../APIHandler'
 import { WalletRepository } from '../../../repository/WalletRepository'
@@ -19,7 +19,7 @@ import { ShieldedTokenBalance } from '../../../../types/ShieldedTokens'
 // Nothing on the network lists the pools a wallet has notes in, so without
 // `tokenIds` this answers for the tokens the wallet has used itself. A caller
 // that knows of others - from an explorer, or because the user pasted one -
-// names them and gets those too.
+// names them and gets those too, and with `remember` keeps them in the list.
 //
 // One pool is one read of its whole note set, so a long list is a slow call.
 export class GetShieldedTokenBalancesHandler implements APIHandler {
@@ -55,7 +55,8 @@ export class GetShieldedTokenBalancesHandler implements APIHandler {
     const shielded = this.shielded.forNetwork(wallet.network, true)
 
     const account = payload.account ?? 0
-    const tokenIds = payload.tokenIds ?? await this.shieldedTokensRepository.forScope({ network: wallet.network, walletId: wallet.walletId }).getAll()
+    const tokens = this.shieldedTokensRepository.forScope({ network: wallet.network, walletId: wallet.walletId })
+    const tokenIds = payload.tokenIds ?? await tokens.getAll()
 
     if (tokenIds.length === 0) {
       return { balances: [] }
@@ -65,9 +66,20 @@ export class GetShieldedTokenBalancesHandler implements APIHandler {
     const balances: ShieldedTokenBalance[] = []
 
     for (const tokenId of tokenIds) {
+      // A token is kept only if it exists: an identifier mistyped into a valid
+      // one would otherwise stay in the list for good.
+      if (payload.remember === true) {
+        assertTokenNetwork(this.sdk, wallet.network)
+        await resolveTokenPool(this.sdk, tokenId)
+      }
+
       const { balance, spendableNotes } = await shielded.tokenPoolBalance(seed, wallet.network, account, tokenId)
 
       balances.push({ tokenId, balance: balance.toString(), spendableNotes })
+
+      if (payload.remember === true) {
+        await tokens.remember(tokenId)
+      }
     }
 
     return { balances }
@@ -84,6 +96,12 @@ export class GetShieldedTokenBalancesHandler implements APIHandler {
       if (payload.tokenIds.some(tokenId => !this.sdk.utils.validateIdentifier(tokenId))) {
         return 'tokenIds must contain only token identifiers'
       }
+    }
+    if (payload.remember != null && typeof payload.remember !== 'boolean') {
+      return 'remember must be a boolean'
+    }
+    if (payload.remember === true && (payload.tokenIds == null || payload.tokenIds.length === 0)) {
+      return 'remember needs the tokenIds to keep'
     }
     if (payload.account != null && (!Number.isInteger(payload.account) || payload.account < 0)) {
       return 'Account must be a non-negative integer'
