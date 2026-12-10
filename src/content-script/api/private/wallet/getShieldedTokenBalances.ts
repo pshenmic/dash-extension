@@ -69,8 +69,7 @@ export class GetShieldedTokenBalancesHandler implements APIHandler {
       // A token is kept only if it exists: an identifier mistyped into a valid
       // one would otherwise stay in the list for good.
       if (payload.remember === true) {
-        assertTokenNetwork(this.sdk, wallet.network)
-        await resolveTokenPool(this.sdk, tokenId)
+        await resolveTokenPool(shielded.sdk, tokenId)
       }
 
       const { balance, spendableNotes } = await shielded.tokenPoolBalance(seed, wallet.network, account, tokenId)

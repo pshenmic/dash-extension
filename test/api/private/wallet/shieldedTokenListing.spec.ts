@@ -134,6 +134,29 @@ describe('listing and pricing shielded tokens', () => {
       expect(sdk.tokens.getTokenContractInfo).not.toHaveBeenCalled()
     })
 
+    it('finishes looking up and remembering tokens on the network it started on', async () => {
+      const getTokenContractInfo = jest.fn(sdk.tokens.getTokenContractInfo.getMockImplementation())
+      const isolatedSdk = { ...sdk, tokens: { getTokenContractInfo } }
+      const isolatedShielded = new ShieldedService(storage, isolatedSdk)
+      jest.spyOn(shielded, 'forNetwork').mockReturnValue(isolatedShielded)
+      jest.spyOn(isolatedShielded, 'deriveSeed').mockReturnValue(new Uint8Array([1, 2, 3]))
+      const empty = { balance: 0n, spendableNotes: 0 }
+      jest.spyOn(isolatedShielded, 'tokenPoolBalance').mockResolvedValue(empty).mockImplementationOnce(async () => {
+        sdk.getNetwork.mockReturnValue('mainnet')
+        await storage.set('network', 'mainnet')
+        return empty
+      })
+
+      const { balances } = await handle({ password: 'test', tokenIds: [TOKEN_A, TOKEN_B], remember: true })
+
+      expect(shielded.forNetwork).toHaveBeenCalledWith('testnet', true)
+      expect(balances.map(({ tokenId }: { tokenId: string }) => tokenId)).toEqual([TOKEN_A, TOKEN_B])
+      expect(getTokenContractInfo.mock.calls).toEqual([[TOKEN_A], [TOKEN_B]])
+      expect(sdk.tokens.getTokenContractInfo).not.toHaveBeenCalled()
+      expect(await tokens.forScope({ network: 'testnet', walletId: 'wallet1' }).getAll()).toEqual([TOKEN_A, TOKEN_B])
+      expect(await tokens.forScope({ network: 'mainnet', walletId: 'wallet1' }).getAll()).toEqual([])
+    })
+
     it('is not kept when no such token exists', async () => {
       sdk.tokens.getTokenContractInfo.mockRejectedValueOnce(new Error('ContractInfo not found'))
       const balance = jest.spyOn(shielded, 'tokenPoolBalance')
