@@ -43,6 +43,7 @@ interface FromToStepProps {
   unfinishedOperations: React.ReactNode
   feePayer?: React.ReactNode
   availabilityMessage?: string | null
+  onRetryAvailability?: () => void
   onNext: () => void
 }
 
@@ -72,6 +73,7 @@ export function FromToStep ({
   unfinishedOperations,
   feePayer,
   availabilityMessage,
+  onRetryAvailability,
   onNext
 }: FromToStepProps): React.JSX.Element {
   const fromOptions = typeOrder.map((type): EndpointTypeOption => {
@@ -173,6 +175,7 @@ export function FromToStep ({
       )}
 
       {availabilityMessage != null && <Text size='sm' dim>{availabilityMessage}</Text>}
+      {onRetryAvailability != null && <Button colorScheme='lightBlue' onClick={onRetryAvailability}>Retry estimate</Button>}
 
       {unfinishedOperations}
 

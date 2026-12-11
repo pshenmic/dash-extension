@@ -11,6 +11,7 @@ import { parseSendScope } from '../../utils/sendPath'
 import type { SendContinueState } from '../../utils/sendPath'
 import { PLATFORM_DASH_DECIMALS, isUnsendableFundingError, resumedAmounts, transferAmountInput, validateTransfer } from '../../../utils'
 import type { TransferCapabilities } from '../../../utils'
+import { ShieldedTokenLookup } from '../../components/addresses'
 import type { AddressData } from '../../components/addresses/types'
 import { resolveEntryDefaults } from './entry/resolveEntryDefaults'
 import type { EntryDefaults } from './entry/resolveEntryDefaults'
@@ -23,6 +24,7 @@ import { useSourceBalance } from './hooks/useSourceBalance'
 import { coreMaxAmount, recipientCount, shieldedMaxAmount, useTransferFee } from './hooks/useTransferFee'
 import { useTransferSubmit } from './hooks/useTransferSubmit'
 import { useTransferOperation } from './hooks/useTransferOperation'
+import { useTokenShieldEstimate } from './hooks/useTokenShieldEstimate'
 import { useTransferRetry } from './hooks/useTransferRetry'
 import { useCoreTransferEstimate } from './hooks/useCoreTransferEstimate'
 import { usePlatformFeeEstimate } from './hooks/usePlatformFeeEstimate'
@@ -31,7 +33,6 @@ import { useOwnCoreAddress } from './hooks/useOwnCoreAddress'
 import { useIdentityHeader } from './hooks/useIdentityHeader'
 import { STEP_INDEX, useStepNavigation, useWizardStep } from './hooks/useWizardStep'
 import { useTransferApi } from './transferApi'
-import { ShieldedTokenLookup } from './components/ShieldedTokenLookup'
 import { WizardHeader } from './components/WizardHeader'
 import { UnfinishedOperationBanners } from './components/UnfinishedOperationBanners'
 import { maxRecipients } from './constants'
@@ -44,7 +45,7 @@ import { RecipientsOverlay } from './overlays/RecipientsOverlay'
 import { SourceIdentitySelect } from './steps/FromToStep/SourceIdentitySelect'
 import { AdvancedSummary } from './steps/FromToStep/AdvancedSummary'
 import type { TransferOutcome } from './steps/ResultStep'
-import type { SourceIdentity } from './types'
+import { isShieldedTokenMode, type SourceIdentity } from './types'
 
 interface SendWizardProps {
   entry: EntryDefaults
@@ -72,7 +73,8 @@ function SendWizard ({ entry, capabilities, platformAddresses }: SendWizardProps
   const { balance: identityBalance, rate, tokensState } = useSendScreenData(identityId, network)
   const isShieldedSource = draft.from.type === 'shielded'
   const isShieldedToken = isShieldedSource && tokenId != null
-  const shieldedTokens = useShieldedTokenSource(api, isShieldedSource, isShieldedToken ? tokenId : null, draft.amount)
+  const shieldedTokenScope = isShieldedSource && currentWallet != null ? { network, walletId: currentWallet } : null
+  const shieldedTokens = useShieldedTokenSource(api, shieldedTokenScope, isShieldedToken ? tokenId : null, draft.amount)
   const tokens = isShieldedSource ? shieldedTokens.tokens : tokensState.data ?? []
   const token = tokenId != null ? tokens.find(item => item.identifier === tokenId) : undefined
   // Platform Explorer answers faster than DAPI, so it supplies the balances of the identity list.
@@ -84,18 +86,8 @@ function SendWizard ({ entry, capabilities, platformAddresses }: SendWizardProps
   const resolution = resolveDirection(draft.from.type, draft.to.type, draft.asset, capabilities)
   const config = resolution.supported ? resolution.config : null
   const mode = config?.mode ?? null
-  const [pool, setPool] = useState<{ tokenId: string, available: boolean, error?: string } | null>(null)
-  const checkingPool = mode === 'tokenShield' ? tokenId : null
-  useEffect(() => {
-    if (checkingPool == null) return
-    let active = true
-    api.shieldedTokenDetails(checkingPool)
-      .then(({ hasShieldedPool }) => { if (active) setPool({ tokenId: checkingPool, available: hasShieldedPool }) })
-      .catch(error => { if (active) setPool({ tokenId: checkingPool, available: false, error: error instanceof Error ? error.message : String(error) }) })
-    return () => { active = false }
-  }, [api, checkingPool])
-
-  const poolStatus = checkingPool != null && pool?.tokenId === checkingPool ? pool : null
+  const tokenShield = useTokenShieldEstimate(api, mode === 'tokenShield' ? tokenId : null, network)
+  const tokenFee = mode === 'tokenShield' ? tokenShield.fee : shieldedTokens.fee
   const advancedAvailable = config?.advanced === true && draft.asset.type === 'dash'
 
   const balance = useSourceBalance({ draft, identityBalance, coreBalance, platformAddresses, shieldedBalance: shielded.balance, token: token != null && shieldedTokens.maximum != null ? { ...token, balance: shieldedTokens.maximum.balance.toString() } : token })
@@ -104,7 +96,7 @@ function SendWizard ({ entry, capabilities, platformAddresses }: SendWizardProps
   const coreEstimate = useCoreTransferEstimate({ api, config, draft, amount, recipientsValid: recipientsCheck.isValid, balance: coreBalance })
   const platformOutputCount = recipientsOpen && overlayCount != null ? overlayCount : recipientCount(draft)
   const platformEstimate = usePlatformFeeEstimate({ api, mode, identityId, sourceAddress: balance.sourceAddress, outputCount: platformOutputCount, balance: balance.amount })
-  const fee = useTransferFee({ config, draft, coreEstimate, platformEstimate, network, shieldedTokenFee: shieldedTokens.fee, shieldedSpendEstimates: shielded.spendEstimates })
+  const fee = useTransferFee({ config, draft, coreEstimate, platformEstimate, network, shieldedTokenFee: tokenFee, shieldedSpendEstimates: shielded.spendEstimates })
   const knownMax = shieldedTokens.maximum?.maxAmount ?? shieldedMaxAmount(config, shielded.spendEstimates) ?? coreMaxAmount(config, recipientCount(draft), coreEstimate.maxAmountDuffs) ?? platformEstimate.estimate?.maxAmountCredits ?? null
 
   const operation = useTransferOperation()
@@ -119,13 +111,13 @@ function SendWizard ({ entry, capabilities, platformAddresses }: SendWizardProps
   const resumed = resumedOperation != null ? resumedAmounts(resumedOperation) : null
   const sentAmount = resumed?.amount ?? amount
 
-  const { isChecking, submit } = useTransferSubmit({ api, mode, draft, amount: sentAmount, tokenFee: shieldedTokens.fee, sourceAddress: balance.sourceAddress, walletId: currentWallet, network, track: operation.track })
+  const { isChecking, submit } = useTransferSubmit({ api, mode, draft, amount: sentAmount, tokenFee, sourceAddress: balance.sourceAddress, walletId: currentWallet, network, track: operation.track })
 
   const validation = validateTransfer({
     draft,
     mode,
     balance,
-    assetKnown: (draft.asset.type === 'dash' || token != null) && (checkingPool == null || poolStatus?.available === true),
+    assetKnown: (draft.asset.type === 'dash' || token != null) && (mode !== 'tokenShield' || tokenShield.fee != null),
     fee,
     knownMax,
     knownMin: platformEstimate.estimate?.minAmountCredits ?? null,
@@ -135,7 +127,7 @@ function SendWizard ({ entry, capabilities, platformAddresses }: SendWizardProps
     isResumingFunding: isContinuing
   })
   const { maxAmount, amountError, advancedError, recipientError, received, fromToValid } = validation
-  const amountValid = validation.amountValid && (!isShieldedToken || shieldedTokens.fee != null)
+  const amountValid = validation.amountValid && (!isShieldedTokenMode(mode) || tokenFee != null)
   const isEstimatingToken = isShieldedToken && shieldedTokens.error == null &&
     (shieldedTokens.maximum == null || (validation.amountValid && shieldedTokens.fee == null))
   const step = useWizardStep(navigation, {
@@ -252,7 +244,8 @@ function SendWizard ({ entry, capabilities, platformAddresses }: SendWizardProps
           recipientsLabel={`(${draft.recipients.length}/${maxRecipients(draft.from.type)})`}
           onOpenRecipients={() => setRecipientsOpen(true)}
           advancedSummary={<AdvancedSummary fromType={draft.from.type} balance={balance} recipientsTotal={recipientsCheck.total} fee={fee} rate={rate} error={advancedError} />}
-          availabilityMessage={checkingPool == null ? null : poolStatus?.error ?? (poolStatus == null ? 'Checking shielded pool...' : poolStatus.available ? null : 'This token has no shielded pool.')}
+          availabilityMessage={tokenShield.message}
+          onRetryAvailability={tokenShield.retry != null ? () => tokenShield.retry?.() : undefined}
           onNext={() => goToStep(draft.isAdvanced ? 'confirm' : 'amount')}
         />
       )}
@@ -266,7 +259,7 @@ function SendWizard ({ entry, capabilities, platformAddresses }: SendWizardProps
           draft={draft}
           balance={balance}
           maxAmount={isShieldedToken && shieldedTokens.maximum == null ? null : maxAmount}
-          amountError={isShieldedToken && balance.amount === 0n ? 'This shielded token balance is empty.' : amountError}
+          amountError={isShieldedToken && shieldedTokens.maximum?.balance === 0n ? 'This shielded token balance is empty.' : amountError}
           estimateError={isShieldedToken ? shieldedTokens.error : null}
           isEstimating={isEstimatingToken}
           onRetryEstimate={() => shieldedTokens.retryEstimate()}
@@ -354,7 +347,7 @@ function SendWizard ({ entry, capabilities, platformAddresses }: SendWizardProps
         {isShieldedSource && assetMenuOpen && (
           <>
             <ShieldedTokenLookup isLoading={shieldedTokens.isLoading} onLoad={async (password, id) => await shieldedTokens.load(password, id)} />
-            {shieldedTokens.hasLoaded && tokens.length === 0 && <Text size='sm' dim>No known shielded tokens.</Text>}
+            {shieldedTokens.hasLoaded && tokens.length === 0 && <Text size='sm' dim>Find a shielded token by entering its token ID.</Text>}
           </>
         )}
       </AssetSelectionMenu>

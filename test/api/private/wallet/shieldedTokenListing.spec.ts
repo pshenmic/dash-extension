@@ -118,7 +118,7 @@ describe('listing and pricing shielded tokens', () => {
     it('is kept with remember and listed next time without tokenIds, even at zero', async () => {
       jest.spyOn(shielded, 'tokenPoolBalance').mockResolvedValue({ balance: 0n, spendableNotes: 0 })
 
-      await handle({ password: 'test', tokenIds: [TOKEN_B], remember: true })
+      await handle({ password: 'test', tokenIds: [TOKEN_B], remember: true, network: 'testnet', walletId: 'wallet1' })
       const { balances } = await handle({ password: 'test' })
 
       expect(sdk.tokens.getTokenContractInfo).toHaveBeenCalledWith(TOKEN_B)
@@ -157,6 +157,20 @@ describe('listing and pricing shielded tokens', () => {
       expect(await tokens.forScope({ network: 'mainnet', walletId: 'wallet1' }).getAll()).toEqual([])
     })
 
+    it.each([
+      { network: 'testnet', walletId: 'wallet2' },
+      { network: 'mainnet', walletId: 'wallet1' }
+    ])('refuses to remember a token from a stale wallet scope %o', async scope => {
+      const balance = jest.spyOn(shielded, 'tokenPoolBalance')
+
+      await expect(handle({ password: 'test', tokenIds: [TOKEN_B], remember: true, ...scope }))
+        .rejects.toThrow('The wallet or network changed')
+
+      expect(sdk.tokens.getTokenContractInfo).not.toHaveBeenCalled()
+      expect(balance).not.toHaveBeenCalled()
+      expect(await tokens.getAll()).toEqual([])
+    })
+
     it('is not kept when no such token exists', async () => {
       sdk.tokens.getTokenContractInfo.mockRejectedValueOnce(new Error('ContractInfo not found'))
       const balance = jest.spyOn(shielded, 'tokenPoolBalance')
@@ -173,6 +187,7 @@ describe('listing and pricing shielded tokens', () => {
       expect(handler.validatePayload({ password: 'test', remember: true })).toMatch(/tokenIds/)
       expect(handler.validatePayload({ password: 'test', tokenIds: [TOKEN_A], remember: 'yes' as any })).toMatch(/boolean/)
       expect(handler.validatePayload({ password: 'test', tokenIds: [TOKEN_A], remember: true })).toBeNull()
+      expect(handler.validatePayload({ password: 'test', tokenIds: [TOKEN_A], remember: true, walletId: 'wallet1' })).toMatch(/network/)
     })
   })
 

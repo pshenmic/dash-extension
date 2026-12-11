@@ -1,3 +1,4 @@
+import { validateRepositoryScopePayload } from '../../../../utils/validateRepositoryScopePayload'
 import { assertTokenNetwork, resolveTokenPool } from './shieldedTokenSigning'
 import { EventData } from '../../../../types/EventData'
 import { APIHandler } from '../../APIHandler'
@@ -49,6 +50,10 @@ export class GetShieldedTokenBalancesHandler implements APIHandler {
     }
     if (wallet.type !== 'seedphrase') {
       throw new Error('Shielded token balances can only be read from a seedphrase wallet')
+    }
+
+    if (payload.walletId != null && (payload.walletId !== wallet.walletId || payload.network !== wallet.network)) {
+      throw new Error('Search again in the selected wallet. The wallet or network changed.')
     }
 
     assertTokenNetwork(this.sdk, wallet.network)
@@ -106,6 +111,6 @@ export class GetShieldedTokenBalancesHandler implements APIHandler {
       return 'Account must be a non-negative integer'
     }
 
-    return null
+    return validateRepositoryScopePayload(payload)
   }
 }

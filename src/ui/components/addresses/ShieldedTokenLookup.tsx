@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Button, Input, Text } from 'dash-ui-kit/react'
-import { PasswordGate } from '../../../components/forms'
+import { PasswordGate } from '../forms'
 
 interface ShieldedTokenLookupProps {
   isLoading: boolean
@@ -17,7 +17,7 @@ export function ShieldedTokenLookup ({ isLoading, onLoad }: ShieldedTokenLookupP
 
   return (
     <div className='flex flex-col gap-3'>
-      <Text size='sm' dim>To find a token someone sent you, enter its token ID.</Text>
+      <Text size='sm' dim>Enter a token ID to find an incoming token and keep it in your wallet. Leave it blank to check known tokens.</Text>
       <Input
         aria-label='Token ID'
         placeholder='Token ID (optional)'

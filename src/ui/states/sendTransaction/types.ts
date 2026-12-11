@@ -30,6 +30,9 @@ export type TransferMode =
 // Modes carrying an Orchard (Halo2) proof - CPU-heavy, need the long-loading UX.
 export const SHIELDED_MODES: TransferMode[] = ['shield', 'unshield', 'shieldedTransfer', 'shieldedWithdraw']
 
+export const isShieldedTokenMode = (mode: TransferMode | null): boolean =>
+  mode === 'tokenShield' || mode === 'tokenUnshield' || mode === 'shieldedTokenTransfer'
+
 // Dashboard the send screen was opened from.
 export type SendScope = 'all' | 'core' | 'platform' | 'identity'
 

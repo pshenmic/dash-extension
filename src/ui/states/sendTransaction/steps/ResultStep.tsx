@@ -12,7 +12,8 @@ import type { SourceBalance } from '../hooks/useSourceBalance'
 import type { TransferFee } from '../hooks/useTransferFee'
 import type { DiscardState } from '../hooks/useTransferRetry'
 import type { TransferHashes } from '../hooks/useTransferOperation'
-import type { TransferDraft } from '../types'
+import { useIndexedShieldedTokenFee } from '../hooks/useIndexedShieldedTokenFee'
+import { isShieldedTokenMode, type TransferDraft } from '../types'
 import { TransferDetails } from './TransferDetails'
 
 export type TransferOutcome =
@@ -49,7 +50,12 @@ const hashLabel = (hashType: HashType, draft: TransferDraft): string =>
 // Final screen of the send wizard for a successful or failed transfer.
 export function ResultStep ({ outcome, draft, config, amount, balance, fee, isPrepaid, received, rate, network, onDone, onRetry, discard, onDiscard }: ResultStepProps): React.JSX.Element {
   const isSuccess = outcome.type === 'success'
-  const actualFee = outcome.type === 'success' ? outcome.fee : undefined
+  const responseFee = outcome.type === 'success' ? outcome.fee : undefined
+  const platformHash = outcome.type === 'success' && responseFee == null && isShieldedTokenMode(config.mode)
+    ? outcome.hashes.platform ?? null
+    : null
+  const indexedFee = useIndexedShieldedTokenFee(platformHash, network)
+  const actualFee = responseFee ?? indexedFee
   const credited = outcome.type === 'success' ? outcome.credited ?? null : null
   // Finished an earlier paid operation: its amount comes from the response, never from the draft.
   const continued = outcome.type === 'success' && outcome.continued === true

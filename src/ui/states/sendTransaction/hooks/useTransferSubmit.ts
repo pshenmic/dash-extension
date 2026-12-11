@@ -87,11 +87,12 @@ const startTransfer = async (context: TransferContext): Promise<TransferResult> 
       if (draft.asset.type !== 'token') throw new Error('No token selected')
       return await done(api.tokenTransfer(identityId, draft.asset.tokenId, recipient, amount, password))
     case 'tokenShield':
-      if (draft.asset.type !== 'token') throw new Error('No token selected')
-      return await done(api.shieldToken(identityId, draft.asset.tokenId, amount, password, isShieldToMyself(draft) ? undefined : recipient))
     case 'tokenUnshield':
     case 'shieldedTokenTransfer':
       if (draft.asset.type !== 'token' || identityId === '' || tokenFee == null) throw new Error('Shielded token transfer is missing a token, fee estimate or signing identity')
+      if (mode === 'tokenShield') {
+        return await done(api.shieldToken(identityId, draft.asset.tokenId, amount, password, tokenFee, isShieldToMyself(draft) ? undefined : recipient))
+      }
       return await done(api.spendShieldedToken(identityId, draft.asset.tokenId, recipient, amount, password, mode === 'tokenUnshield', tokenFee))
     case 'identityWithdraw':
       return await done(api.identityWithdraw(identityId, recipient, amount, password))

@@ -1,4 +1,7 @@
-export interface GetShieldedTokenBalancesPayload {
+import type { ScopedPayload } from '../../../utils/validateRepositoryScopePayload'
+
+// An optional scope rejects a lookup after the selected wallet or network changes.
+export interface GetShieldedTokenBalancesPayload extends ScopedPayload {
   // Notes are trial-decrypted with the wallet's viewing key, so reading any
   // shielded balance needs the password.
   password: string

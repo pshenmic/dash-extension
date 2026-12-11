@@ -15,3 +15,8 @@ export const RECEIVE_CORE_LAYER_NOTICE = {
   title: 'Dash Only',
   text: 'This is a Dash (L1) address. Platform credits cannot be sent here - use a platform address or an identity for those.'
 }
+
+export const RECEIVE_SHIELDED_NOTICE = {
+  title: 'Receive shielded funds',
+  text: 'Ask the sender for the token ID so you can find an incoming shielded token in your wallet. This address also accepts shielded Dash credits.'
+}
