@@ -70,6 +70,15 @@ export class PlatformExplorerClient {
     return rate
   }
 
+  async fetchTransaction (hash: string, network: NetworkType, signal?: AbortSignal): Promise<TransactionData | null> {
+    const response = await fetch(`${getBaseUrl(network)}/transaction/${encodeURIComponent(hash)}`, { signal, cache: 'no-store' })
+
+    if (response.status === 404) return null
+    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`)
+
+    return await response.json()
+  }
+
   async fetchTransactions (identityId: string, network: NetworkType = 'testnet', order: 'desc' | 'asc' = 'desc'): Promise<TransactionData[]> {
     const baseUrl = getBaseUrl(network)
     const response = await fetch(buildIdentityTransactionsUrl(baseUrl, identityId, { order }))

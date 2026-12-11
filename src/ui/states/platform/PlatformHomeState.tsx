@@ -17,6 +17,7 @@ import { ActionRow } from '../home/ActionRow'
 import { AddressesTab, type AddressType } from './AddressesTab'
 import { BalanceBlock } from './BalanceBlock'
 import { IdentitiesTab } from './IdentitiesTab'
+import { ShieldedTokensOverview } from './ShieldedTokensOverview'
 import { OverviewTab } from './OverviewTab'
 import { usePlatformOverview } from './usePlatformOverview'
 
@@ -94,6 +95,9 @@ function PlatformHomeState (): React.JSX.Element {
                 platformData={platformData}
                 overview={overview}
                 rate={rate}
+                shieldedTokens={hasAddressLayer && currentWallet != null && (
+                  <ShieldedTokensOverview key={`${network}:${currentWallet}`} hide={hideBalance} scope={{ network, walletId: currentWallet }} />
+                )}
               />
             )
           },

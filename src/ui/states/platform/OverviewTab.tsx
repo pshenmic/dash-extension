@@ -16,9 +16,10 @@ interface OverviewTabProps {
   platformData: UseWalletPlatformDataResult
   overview: UsePlatformOverviewResult
   rate: number | null
+  shieldedTokens?: React.ReactNode
 }
 
-export function OverviewTab ({ hide, identities, platformData, overview, rate }: OverviewTabProps): React.JSX.Element {
+export function OverviewTab ({ hide, identities, platformData, overview, rate, shieldedTokens }: OverviewTabProps): React.JSX.Element {
   const { operations, tokenCount, tokenCountLoading } = overview
 
   // A reload keeps the previous figures; only the first load has none to show.
@@ -49,6 +50,7 @@ export function OverviewTab ({ hide, identities, platformData, overview, rate }:
           <SeeAllTransactionsButton scope='platform' />
         )}
       />
+      {shieldedTokens}
       <Text size='lg' weight='medium' className='!text-dash-primary-dark-blue/48 !tracking-[-0.03em]'>
         Platform Statistics
       </Text>

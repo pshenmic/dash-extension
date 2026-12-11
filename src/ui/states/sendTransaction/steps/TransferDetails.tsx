@@ -88,6 +88,13 @@ export function TransferDetails ({ draft, amount, balance, fee: pricedFee, feeEx
             : <><Text size='xs' weight='medium'>{feeLabel}</Text><UsdChip label={dashAmountToUsd(fee?.amount ?? null, fee?.decimals ?? 0, rate)} accent={false} /></>}
           className='!bg-transparent !py-0'
         />
+        {!isDash && (draft.from.type === 'shielded' || draft.to.type === 'shielded') && (
+          <SummaryRow
+            label='Fee paid from:'
+            value={draft.from.type === 'shielded' && draft.from.identityId != null ? <IdentityValue identifier={draft.from.identityId} /> : <Text size='xs' weight='medium'>Identity balance</Text>}
+            className='!bg-transparent !py-0'
+          />
+        )}
         {showTotal && !prepaid && (
           <SummaryRow
             label={<Text size='sm' weight='medium'>Total Amount:</Text>}

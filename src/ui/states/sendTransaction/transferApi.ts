@@ -119,6 +119,43 @@ export class TransferApi {
     return await signAndBroadcast(this.sdk, this.extensionAPI, identityId, stateTransition, password, true)
   }
 
+  async shieldToken (identityId: string, tokenId: string, amount: bigint, password: string, fee: bigint, toShieldedAddress?: string): Promise<TransferTxResult> {
+    const signing = await this.shieldedTokenSigning(identityId, tokenId, amount, password, fee)
+    const { stHash } = await this.extensionAPI.shieldToken({ ...signing, toShieldedAddress })
+
+    return { txHash: stHash }
+  }
+
+  private async shieldedTokenSigning (identity: string, tokenId: string, amount: bigint, password: string, fee: bigint): Promise<{ identity: string, keyId: number, tokenId: string, amount: string, password: string }> {
+    const credits = await this.sdk.identities.getIdentityBalance(identity)
+    if (credits < fee) throw new Error('The fee-paying identity has insufficient Dash credits')
+
+    const keys = await loadSigningKeys(this.sdk, this.extensionAPI, identity)
+    const key = pickSigningKey(keys, [{ purpose: 'AUTHENTICATION', securityLevel: 'CRITICAL' }])
+
+    if (key == null) throw new Error('This identity has no private key that can sign a shielded token transfer')
+
+    return { identity, keyId: key.keyId, tokenId, amount: amount.toString(), password }
+  }
+
+  async spendShieldedToken (identityId: string, tokenId: string, recipient: string, amount: bigint, password: string, unshield: boolean, fee: bigint): Promise<TransferTxResult> {
+    const signing = await this.shieldedTokenSigning(identityId, tokenId, amount, password, fee)
+    const { stHash } = unshield
+      ? await this.extensionAPI.unshieldToken({ ...signing, recipientId: recipient })
+      : await this.extensionAPI.sendShieldedTokenTransfer({ ...signing, toShieldedAddress: recipient })
+    return { txHash: stHash }
+  }
+
+  async estimateShieldToken (tokenId: string): Promise<bigint> {
+    const { feeCredits } = await this.extensionAPI.estimateShieldToken(tokenId)
+    return BigInt(feeCredits)
+  }
+
+  async estimateShieldedTokenTransfer (tokenId: string, password: string, amount?: bigint): Promise<{ fee: bigint, maxAmount: bigint, balance: bigint }> {
+    const estimate = await this.extensionAPI.estimateShieldedTokenTransfer({ tokenId, password, amount: amount?.toString() })
+    return { fee: BigInt(estimate.feeCredits), maxAmount: BigInt(estimate.maxAmount), balance: BigInt(estimate.balance) }
+  }
+
   async fund (identityId: string, toAddress: string, amountCredits: bigint, password: string): Promise<TransferTxResult> {
     return { txHash: (await this.extensionAPI.identityCreditTransferToAddresses(toAddress, amountCredits.toString(), password, identityId)).stHash }
   }
