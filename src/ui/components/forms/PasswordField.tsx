@@ -1,5 +1,6 @@
 import React from 'react'
 import { Input } from 'dash-ui-kit/react'
+import type { InputProps } from 'dash-ui-kit/react'
 import { Banner } from '../cards'
 import { FieldLabel } from '../typography'
 
@@ -10,6 +11,8 @@ interface PasswordFieldProps {
   error?: string | null
   label?: string | null
   className?: string
+  inputClassName?: string
+  size?: InputProps['size']
   variant?: 'outlined' | 'filled'
   colorScheme?: 'default' | 'brand'
   autoFocus?: boolean
@@ -22,6 +25,8 @@ export const PasswordField = React.forwardRef<HTMLInputElement, PasswordFieldPro
   error,
   label = 'Password',
   className,
+  inputClassName,
+  size = 'xl',
   variant,
   colorScheme = 'default',
   autoFocus
@@ -29,7 +34,7 @@ export const PasswordField = React.forwardRef<HTMLInputElement, PasswordFieldPro
   return (
     <div className={`flex flex-col gap-2 ${className ?? ''}`}>
       {label != null && (
-        <FieldLabel>
+        <FieldLabel className={size === 'sm' || size === 'md' ? '!text-sm' : undefined}>
           {label}
         </FieldLabel>
       )}
@@ -40,12 +45,12 @@ export const PasswordField = React.forwardRef<HTMLInputElement, PasswordFieldPro
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        size='xl'
+        size={size}
         colorScheme={colorScheme}
         variant={variant}
         error={error != null}
         autoFocus={autoFocus}
-        className='w-full'
+        className={`w-full ${inputClassName ?? ''}`}
       />
       {error != null && (
         <Banner variant='error' message={error} className='mt-1' />

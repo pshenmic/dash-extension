@@ -5,6 +5,7 @@ import { withAccessControl } from '../../components/auth/withAccessControl'
 import {
   useDashRate,
   useHideBalance,
+  type UseHideBalanceResult,
   usePlatformAddresses,
   useShieldedAddresses,
   useWalletCapabilities,
@@ -17,32 +18,41 @@ import { ActionRow } from '../home/ActionRow'
 import { AddressesTab, type AddressType } from './AddressesTab'
 import { BalanceBlock } from './BalanceBlock'
 import { IdentitiesTab } from './IdentitiesTab'
+import { usePlatformIncoming } from './usePlatformIncoming'
 import { OverviewTab } from './OverviewTab'
+import { TokensTab } from './TokensTab'
 import { usePlatformOverview } from './usePlatformOverview'
 
-/**
- * Platform layer home (Figma 10681:876). Balances, statistics and operations
- * come from the explorer.
- */
+// Keep forms and in-memory shielded balances scoped to one wallet and network.
 function PlatformHomeState (): React.JSX.Element {
-  const { availableIdentities, currentNetwork, currentWallet, reloadIdentities } = useOutletContext<OutletContext>()
-  const { hideBalance, toggleHide } = useHideBalance()
+  const { currentNetwork, currentWallet } = useOutletContext<OutletContext>()
+  const visibility = useHideBalance()
+  return <PlatformDashboard key={`${currentNetwork ?? ''}:${currentWallet ?? ''}`} {...visibility} />
+}
+
+function PlatformDashboard ({ hideBalance, toggleHide }: UseHideBalanceResult): React.JSX.Element {
+  const { availableIdentities, identitiesLoaded, currentNetwork, currentWallet, reloadIdentities } = useOutletContext<OutletContext>()
   const { hasAddressLayer } = useWalletCapabilities()
   const [activeTab, setActiveTab] = useState('overview')
   const [addressType, setAddressType] = useState<AddressType>('platform')
   const network: NetworkType = currentNetwork ?? 'testnet'
-  const platformData = useWalletPlatformData(availableIdentities, network)
-  const overview = usePlatformOverview(availableIdentities, network)
+  const identities = identitiesLoaded ? availableIdentities : []
+  const platformData = useWalletPlatformData(identities, network)
   const { rate, reload: reloadRate } = useDashRate(network)
   // Lives here, not in the tab: the balance block shares it and tab switches keep the data.
   const platform = usePlatformAddresses(network, currentWallet)
   // Shared by the balance slice and the Shield sub-tab.
   const shielded = useShieldedAddresses(network, currentWallet)
+  const scope = hasAddressLayer && currentWallet != null ? { network, walletId: currentWallet } : null
+  const incoming = usePlatformIncoming(scope, shielded)
+  const overview = usePlatformOverview(identities, network, incoming.tokens)
+  const waitingForIdentities = currentWallet != null && !identitiesLoaded
+  const tokensLoading = waitingForIdentities || overview.tokensLoading || incoming.busy
+  const totalsPending = waitingForIdentities || overview.tokensPending || (incoming.tokens == null && incoming.busy)
   const shieldedCredits = shielded.balance != null
     ? toCreditsBigInt(shielded.balance) ?? 0n
     : null
 
-  // The shielded password is entered in the Shield sub-tab.
   const handleUnlockShielded = (): void => {
     setActiveTab('addresses')
     setAddressType('shield')
@@ -58,6 +68,7 @@ function PlatformHomeState (): React.JSX.Element {
     platformData.reload()
     void platform.reload()
     void shielded.refresh()
+    incoming.reloadSaved()
     reloadRate()
     overview.reload()
   }
@@ -81,6 +92,7 @@ function PlatformHomeState (): React.JSX.Element {
       />
       <ActionRow scope='platform' />
       <Tabs
+        size={hasAddressLayer ? 'lg' : 'xl'}
         value={activeTab}
         onValueChange={setActiveTab}
         items={[
@@ -90,10 +102,29 @@ function PlatformHomeState (): React.JSX.Element {
             content: (
               <OverviewTab
                 hide={hideBalance}
-                identities={availableIdentities}
+                identities={identities}
                 platformData={platformData}
                 overview={overview}
                 rate={rate}
+                incoming={scope != null ? incoming : null}
+                tokensLoading={tokensLoading}
+                totalsPending={totalsPending}
+              />
+            )
+          },
+          {
+            value: 'tokens',
+            label: 'Tokens',
+            content: (
+              <TokensTab
+                hide={hideBalance}
+                onToggleHide={toggleHide}
+                overview={overview}
+                identities={platformData.identities}
+                loading={tokensLoading}
+                totalsPending={totalsPending}
+                incoming={scope != null ? incoming : null}
+                shieldedError={shielded.error}
               />
             )
           },
@@ -101,7 +132,7 @@ function PlatformHomeState (): React.JSX.Element {
             value: 'identities',
             label: 'Identities',
             content: (
-              <IdentitiesTab hide={hideBalance} identities={availableIdentities} platformData={platformData} />
+              <IdentitiesTab hide={hideBalance} identities={identities} platformData={platformData} />
             )
           },
           ...(hasAddressLayer
@@ -113,6 +144,7 @@ function PlatformHomeState (): React.JSX.Element {
                     hide={hideBalance}
                     platform={platform}
                     shielded={shielded}
+                    incoming={incoming}
                     addressType={addressType}
                     onAddressTypeChange={setAddressType}
                   />

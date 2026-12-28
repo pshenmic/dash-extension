@@ -5,6 +5,7 @@ import { APIHandler } from '../../APIHandler'
 import { RemoveWalletPayload } from '../../../../types/messages/payloads/RemoveWalletPayload'
 import { VoidResponse } from '../../../../types/messages/response/VoidResponse'
 import { WalletRepository } from '../../../repository/WalletRepository'
+import { ShieldedTokensRepository } from '../../../repository/ShieldedTokensRepository'
 import { StorageAdapter } from '../../../storage/storageAdapter'
 import { WalletType } from '../../../../types/WalletType'
 import { Network } from '../../../../types/enums/Network'
@@ -13,10 +14,12 @@ import { validateWalletId } from '../../../../utils'
 export class RemoveWalletHandler implements APIHandler {
   walletRepository: WalletRepository
   storageAdapter: StorageAdapter
+  shieldedTokensRepository: ShieldedTokensRepository
 
-  constructor (walletRepository: WalletRepository, storageAdapter: StorageAdapter) {
+  constructor (walletRepository: WalletRepository, storageAdapter: StorageAdapter, shieldedTokensRepository: ShieldedTokensRepository) {
     this.walletRepository = walletRepository
     this.storageAdapter = storageAdapter
+    this.shieldedTokensRepository = shieldedTokensRepository
   }
 
   async handle (event: EventData): Promise<VoidResponse> {
@@ -41,22 +44,16 @@ export class RemoveWalletHandler implements APIHandler {
       throw new Error(`Could not find wallet ${payload.walletId}`)
     }
 
-    const networks = Object.values(Network)
-
-    await Promise.all(networks.map(async (network) => {
-      const storageKeys = [
-        `wallet_${network}_${payload.walletId}`,
-        `identities_${network}_${payload.walletId}`,
-        `stateTransitions_${network}_${payload.walletId}`,
-        `appConnects_${network}_${payload.walletId}`
-      ]
-
-      if (wallet.type === WalletType.keystore) {
-        storageKeys.push(`keyPairs_${network}_${payload.walletId}`)
-      }
-
-      await Promise.all(storageKeys.map(async (key) => await this.storageAdapter.remove(key)))
-    }))
+    if (wallet.type === WalletType.seedphrase) {
+      await this.shieldedTokensRepository.withWalletLock(payload.walletId, async () => {
+        for (const network of Object.values(Network)) {
+          await this.shieldedTokensRepository.forScope({ network, walletId: payload.walletId }).clear()
+        }
+        await this.removeWalletRecords(payload.walletId, wallet.type)
+      })
+    } else {
+      await this.removeWalletRecords(payload.walletId, wallet.type)
+    }
 
     const wallets = await this.storageAdapter.get('wallets') as string[]
     await this.storageAdapter.set('wallets', wallets.filter(id => id !== payload.walletId))
@@ -68,6 +65,25 @@ export class RemoveWalletHandler implements APIHandler {
     }
 
     return {}
+  }
+
+  private async removeWalletRecords (walletId: string, walletType: WalletType): Promise<void> {
+    const networks = Object.values(Network)
+
+    await Promise.all(networks.map(async (network) => {
+      const storageKeys = [
+        `wallet_${network}_${walletId}`,
+        `identities_${network}_${walletId}`,
+        `stateTransitions_${network}_${walletId}`,
+        `appConnects_${network}_${walletId}`
+      ]
+
+      if (walletType === WalletType.keystore) {
+        storageKeys.push(`keyPairs_${network}_${walletId}`)
+      }
+
+      await Promise.all(storageKeys.map(async (key) => await this.storageAdapter.remove(key)))
+    }))
   }
 
   validatePayload (payload: RemoveWalletPayload): string | null {

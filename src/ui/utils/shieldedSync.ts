@@ -1,4 +1,6 @@
-// Tracks shielded note syncs started by this popup, so screens can wait for them.
+import { ext } from '../../platform'
+import type { RepositoryScope } from '../../types'
+import { getShieldedTokenStorageKeys } from '../../utils'
 
 type Listener = () => void
 
@@ -28,4 +30,16 @@ export const trackShieldedSync = async <T>(sync: Promise<T>): Promise<T> => {
     running -= 1
     notify()
   }
+}
+
+// The backend can finish a token operation after its popup has closed.
+export const onShieldedTokensChange = (scope: RepositoryScope, listener: Listener): (() => void) => {
+  const keys = getShieldedTokenStorageKeys(scope)
+  const changes = ext?.storage?.local?.onChanged
+  const handleChange = (changed: Record<string, chrome.storage.StorageChange>): void => {
+    if (keys.ids in changed || keys.balances in changed) listener()
+  }
+
+  changes?.addListener(handleChange)
+  return () => { changes?.removeListener(handleChange) }
 }

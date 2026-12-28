@@ -72,6 +72,11 @@ export const BatchActions = {
     description: 'Transfers tokens from one identity to another.',
     colorScheme: 'orange'
   },
+  TOKEN_SHIELDED_TRANSFER: {
+    title: 'Shielded Token Transfer',
+    description: 'Transfers tokens within their shielded pool.',
+    colorScheme: 'orange'
+  },
   TOKEN_FREEZE: {
     title: 'Token Freeze',
     description: 'Temporarily freezes tokens, preventing their transfer or use.',

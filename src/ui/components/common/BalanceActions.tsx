@@ -7,6 +7,7 @@ interface BalanceActionsProps {
   hide: boolean
   onToggleHide: () => void
   onRefresh: () => void
+  refreshLabel?: string
   variant?: IconButtonVariant
   /** Spins the refresh icon while data is in flight. */
   loading?: boolean
@@ -17,6 +18,7 @@ export function BalanceActions ({
   hide,
   onToggleHide,
   onRefresh,
+  refreshLabel,
   variant = 'solid',
   loading = false
 }: BalanceActionsProps): React.JSX.Element {
@@ -30,7 +32,7 @@ export function BalanceActions ({
           ? <EyeClosedIcon size={iconSize} className={iconClassName} />
           : <EyeOpenIcon size={iconSize} className={iconClassName} />}
       </IconButton>
-      <RefreshButton variant={variant} loading={loading} onClick={onRefresh} />
+      <RefreshButton variant={variant} label={refreshLabel} loading={loading} onClick={onRefresh} />
     </div>
   )
 }

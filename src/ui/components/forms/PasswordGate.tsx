@@ -7,6 +7,9 @@ interface PasswordGateProps {
   submitLabel?: string
   pendingLabel?: string
   isPending?: boolean
+  compact?: boolean
+  buttonClassName?: string
+  autoFocus?: boolean
   onSubmit: (password: string) => Promise<string | null>
   onCancel?: () => void
 }
@@ -16,11 +19,15 @@ export const PasswordGate: React.FC<PasswordGateProps> = ({
   submitLabel = 'Confirm',
   pendingLabel = 'Loading...',
   isPending = false,
+  compact = false,
+  buttonClassName = compact ? '!min-h-0' : '',
+  autoFocus = true,
   onSubmit,
   onCancel
 }) => {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const buttonClasses = `flex-1 ${buttonClassName}`
 
   const handleSubmit = async (): Promise<void> => {
     if (password === '') {
@@ -45,16 +52,19 @@ export const PasswordGate: React.FC<PasswordGateProps> = ({
         <Text size='sm' dim>{description}</Text>
       )}
       <PasswordField
+        size={compact ? 'md' : undefined}
+        inputClassName={compact ? 'min-h-14' : undefined}
         value={password}
         onChange={(value) => { setPassword(value); setError(null) }}
         error={error}
-        autoFocus
+        autoFocus={autoFocus}
       />
       <div className='flex gap-2'>
         {onCancel != null && (
           <Button
             colorScheme='lightGray'
-            className='flex-1'
+            size={compact ? 'sm' : undefined}
+            className={buttonClasses}
             onClick={onCancel}
             disabled={isPending}
           >
@@ -63,7 +73,8 @@ export const PasswordGate: React.FC<PasswordGateProps> = ({
         )}
         <Button
           colorScheme='brand'
-          className='flex-1'
+          size={compact ? 'sm' : undefined}
+          className={buttonClasses}
           onClick={() => { void handleSubmit() }}
           disabled={isPending}
         >

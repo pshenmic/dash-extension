@@ -178,6 +178,16 @@ export const SHIELDED_UNSHIELD_ADDRESS_STORAGE_BYTES = 222n
 export const SHIELDED_WITHDRAWAL_DOCUMENT_STORAGE_BYTES = 4100n
 // Orchard pads every bundle to at least this many actions.
 export const SHIELDED_MIN_ACTIONS = 2
+// What a token action costs on top of its Orchard bundle, in credits.
+//
+// A token transition is not charged the per-action processing fee a credit pool
+// spend pays: measured on testnet, three token actions with a two-action bundle
+// cost 118 951 020 (transfer), 119 812 840 (shield) and 120 039 340 (unshield),
+// against 118 851 200 for the proof fee plus two actions of storage alone -
+// the credit model would have charged 162 851 200. What is left over is the
+// transition's own weight, between 99 820 and 1 188 140 credits. Rounded up so
+// an estimate shown to a user is never under what Platform charges.
+export const TOKEN_TRANSITION_FEE_CREDITS = 1_200_000n
 // Sentinel recipient for `shieldFromPlatformAddress` (which derives the destination from the
 // seed and takes no recipient) — carries "own pool" from send form to confirm.
 export const SHIELDED_POOL_RECIPIENT = 'shielded-pool'

@@ -17,6 +17,17 @@ export function useOpenSend (scope: SendScope = 'all', identityId?: string): () 
   }, [navigate, location.pathname, location.search, scope, identityId])
 }
 
+export function useOpenSendToken (): (identityId: string, tokenId: string) => void {
+  const navigate = useNavigate()
+  const location = useLocation()
+
+  return useCallback((identityId: string, tokenId: string): void => {
+    void navigate(sendPath('identity', identityId), {
+      state: { ...locationReturnState(`${location.pathname}${location.search}`), selectedToken: tokenId }
+    })
+  }, [navigate, location.pathname, location.search])
+}
+
 /** Opens the send screen on Confirm of the unfinished operation with this funding transaction. */
 export function useOpenContinueOperation (): (fundingTxid: string) => void {
   const navigate = useNavigate()

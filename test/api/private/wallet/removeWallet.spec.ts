@@ -3,6 +3,8 @@ import { DashCoreSDK } from 'dash-core-sdk'
 import { PrivateAPIClient, WalletType } from '../../../../src/types'
 import { PrivateAPI } from '../../../../src/content-script/api/PrivateAPI'
 import { connectBackend } from '../../../helpers/connectBackend'
+import { installWebLocks } from '../../../helpers/webLocks'
+import { ShieldedTokensRepository } from '../../../../src/content-script/repository/ShieldedTokensRepository'
 import { StorageAdapter } from '../../../../src/content-script/storage/storageAdapter'
 import { MemoryStorageAdapter } from '../../../../src/content-script/storage/memoryStorageAdapter'
 import {
@@ -23,6 +25,11 @@ describe('remove wallet', () => {
   let storage: StorageAdapter
 
   const password = 'test'
+  const mnemonic = 'frequent situate velvet inform help family salad park torch zero chapter right'
+
+  let uninstallLocks: () => void
+  beforeAll(() => { uninstallLocks = installWebLocks() })
+  afterAll(() => { uninstallLocks() })
 
   beforeEach(async () => {
     const sdk = new DashPlatformSDK({ network: 'testnet' })
@@ -100,7 +107,6 @@ describe('remove wallet', () => {
   })
 
   test('should remove a seedphrase wallet and not touch keyPairs storage', async () => {
-    const mnemonic = 'frequent situate velvet inform help family salad park torch zero chapter right'
     const { walletId } = await privateAPIClient.createWallet(WalletType.seedphrase, mnemonic)
 
     await storage.set('currentWalletId', walletId)
@@ -111,15 +117,78 @@ describe('remove wallet', () => {
 
     await storage.set(`keyPairs_testnet_${walletId}`, mockKeyPairs)
 
+    const scope = { walletId, network: 'testnet' } as const
+    const tokens = new ShieldedTokensRepository(storage, scope)
+    const token = { identifier: 'FeBTYx1tqtQ8bQrC5GyZaSELqdvnbaXdoqfRPsDUn2N6', balance: '100', updatedAt: 123, localizations: {}, decimals: 2 }
+    await tokens.saveBalances(0, [token])
+    await tokens.saveBalances(1, [token])
+    expect(await privateAPIClient.getShieldedTokenSyncState(scope, 1)).toEqual({ tokenIds: [token.identifier], snapshots: [token] })
+    await storage.set(`shieldedTokens_mainnet_${walletId}`, [token.identifier])
+    await storage.set(`shieldedTokenBalances_mainnet_${walletId}`, { 0: [token] })
+    await storage.set('shieldedTokens_testnet_other', ['other'])
+
     await privateAPIClient.removeWallet(walletId, password)
 
     expect(await storage.get(`wallet_testnet_${walletId}`)).toBeNull()
+    await expect(tokens.saveBalances(0, [token])).rejects.toThrow('wallet has been removed')
+    for (const network of ['testnet', 'mainnet']) {
+      expect(await storage.get(`shieldedTokens_${network}_${walletId}`)).toBeNull()
+      expect(await storage.get(`shieldedTokenBalances_${network}_${walletId}`)).toBeNull()
+    }
+    expect(await storage.get('shieldedTokens_testnet_other')).toEqual(['other'])
 
     // keyPairs should NOT be removed for seedphrase wallets
     expect(await storage.get(`keyPairs_testnet_${walletId}`)).not.toBeNull()
 
     const wallets = await storage.get('wallets') as string[]
     expect(wallets).not.toContain(walletId)
+  })
+
+  test('keeps both wallet records available for retry when token cleanup fails', async () => {
+    const { walletId } = await privateAPIClient.createWallet(WalletType.seedphrase, mnemonic)
+    await storage.set('currentWalletId', walletId)
+    await storage.set(`wallet_mainnet_${walletId}`, { walletId, type: WalletType.seedphrase, network: 'mainnet' })
+    const key = `shieldedTokens_testnet_${walletId}`
+    await storage.set(key, ['token'])
+    const remove = storage.remove
+    const failure = jest.spyOn(storage, 'remove').mockImplementation(async storageKey => {
+      if (storageKey === key) throw new Error('Token cleanup failed')
+      await remove(storageKey)
+    })
+
+    await expect(privateAPIClient.removeWallet(walletId, password)).rejects.toThrow('Token cleanup failed')
+    failure.mockRestore()
+    expect(await storage.get('currentWalletId')).toBe(walletId)
+    expect(await storage.get('wallets')).toContain(walletId)
+    for (const network of ['testnet', 'mainnet']) {
+      expect(await storage.get(`wallet_${network}_${walletId}`)).not.toBeNull()
+    }
+
+    await privateAPIClient.removeWallet(walletId, password)
+    expect(await storage.get(key)).toBeNull()
+    expect(await storage.get('currentWalletId')).toBeNull()
+    expect(await storage.get('wallets')).not.toContain(walletId)
+  })
+
+  test('rejects a token write queued between token cleanup and wallet removal', async () => {
+    const { walletId } = await privateAPIClient.createWallet(WalletType.seedphrase, mnemonic)
+    const tokens = new ShieldedTokensRepository(storage, { walletId, network: 'testnet' })
+    const tokenId = 'FeBTYx1tqtQ8bQrC5GyZaSELqdvnbaXdoqfRPsDUn2N6'
+    const remove = storage.remove
+    let write: Promise<void> | undefined
+    const cleanup = jest.spyOn(storage, 'remove').mockImplementation(async key => {
+      await remove(key)
+      if (key === `shieldedTokens_testnet_${walletId}`) {
+        write = tokens.recordConfirmedTransfer(tokenId)
+        await new Promise(resolve => setImmediate(resolve))
+      }
+    })
+
+    await privateAPIClient.removeWallet(walletId, password)
+    cleanup.mockRestore()
+    await expect(write).rejects.toThrow('wallet has been removed')
+    expect(await storage.get(`shieldedTokens_testnet_${walletId}`)).toBeNull()
+    expect(await storage.get(`shieldedTokenBalances_testnet_${walletId}`)).toBeNull()
   })
 
   test('should clear currentWalletId when removing the current wallet', async () => {

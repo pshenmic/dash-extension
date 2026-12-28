@@ -6,6 +6,7 @@ import { BigNumberDisplay } from '../../components/data'
 import type { UseWalletPlatformDataResult } from '../../hooks'
 import type { Identity } from '../../../types'
 import { OVERVIEW_PREVIEW_LIMIT, type UsePlatformOverviewResult } from './usePlatformOverview'
+import type { PlatformIncoming } from './usePlatformIncoming'
 
 // Shown instead of a number whenever the value is unknown, never a made-up one.
 const PLACEHOLDER = '-'
@@ -16,10 +17,14 @@ interface OverviewTabProps {
   platformData: UseWalletPlatformDataResult
   overview: UsePlatformOverviewResult
   rate: number | null
+  incoming: PlatformIncoming | null
+  tokensLoading: boolean
+  totalsPending: boolean
 }
 
-export function OverviewTab ({ hide, identities, platformData, overview, rate }: OverviewTabProps): React.JSX.Element {
-  const { operations, tokenCount, tokenCountLoading } = overview
+export function OverviewTab ({ hide, identities, platformData, overview, rate, incoming, tokensLoading, totalsPending }: OverviewTabProps): React.JSX.Element {
+  const { operations, tokens, tokensIncomplete } = overview
+  const tokenCount = tokensIncomplete || incoming?.tokenError === true ? null : tokens.length
 
   // A reload keeps the previous figures; only the first load has none to show.
   const platformKnown = !platformData.loading || platformData.identities.length > 0
@@ -61,9 +66,9 @@ export function OverviewTab ({ hide, identities, platformData, overview, rate }:
         <StatCard
           icon={<CreditsIcon size={12} className='!text-dash-brand' />}
           label='Tokens'
-          value={tokenCountLoading && tokenCount == null
+          value={totalsPending
             ? <StatValueSkeleton />
-            : <StatValue value={tokenCount ?? PLACEHOLDER} unit='Tokens' loading={tokenCountLoading} />}
+            : <StatValue value={tokenCount ?? PLACEHOLDER} unit='Tokens' loading={tokensLoading} />}
         />
       </div>
       <div className='flex gap-3 w-full'>

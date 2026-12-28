@@ -1,6 +1,4 @@
 import React from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
-import { locationReturnState } from '../../types'
 import {
   AirplaneIcon,
   Avatar,
@@ -13,7 +11,7 @@ import { PLATFORM_EXPLORER_URLS } from '../../../constants'
 import type { NetworkType, TokenData } from '../../../types'
 import { fromBaseUnit, getTokenName } from '../../../utils'
 import { IconChip, Skeleton, TextSkeleton } from '../../components/common'
-import { sendPath } from '../../utils/sendPath'
+import { useOpenSendToken } from '../../hooks'
 
 const headerTextClassName = '!text-xs !leading-none !tracking-[-0.03em]'
 
@@ -119,8 +117,7 @@ function TokenCardSkeleton (): React.JSX.Element {
 }
 
 export function TokensTab ({ hide, network, loading, error, tokens, identityId }: TokensTabProps): React.JSX.Element {
-  const navigate = useNavigate()
-  const location = useLocation()
+  const openSendToken = useOpenSendToken()
   const explorerBase = PLATFORM_EXPLORER_URLS[network].explorer
 
   return (
@@ -140,11 +137,7 @@ export function TokensTab ({ hide, network, loading, error, tokens, identityId }
           token={token}
           hide={hide}
           explorerUrl={`${explorerBase}/token/${token.identifier}`}
-          onTransfer={() => {
-            void navigate(sendPath('identity', identityId), {
-              state: { ...locationReturnState(`${location.pathname}${location.search}`), selectedToken: token.identifier }
-            })
-          }}
+          onTransfer={() => openSendToken(identityId, token.identifier)}
         />
       ))}
     </div>

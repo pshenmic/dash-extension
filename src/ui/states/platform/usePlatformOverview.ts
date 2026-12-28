@@ -3,25 +3,29 @@ import { useAsyncState, useInfiniteTransactions, usePlatformExplorerClient, type
 import { createIdentitySource } from '../transactions/sources/identitySource'
 import { mergeSources } from '../transactions/sources/mergeSources'
 import { transactionsSourceKey, type TransactionsSource } from '../transactions/types'
-import type { Identity, NetworkType, TokenData } from '../../../types'
-import { countHeldTokens } from '../../../utils'
+import type { Identity, NetworkType } from '../../../types'
+import type { GetShieldedTokenSyncStateResponse } from '../../../types/messages/response/GetShieldedTokenSyncStateResponse'
+import { collectPlatformTokens, type IdentityTokens, type PlatformToken } from './platformTokens'
+import { promisePool } from '../../../utils/promisePool'
 
 export const OVERVIEW_PREVIEW_LIMIT = 3
 
 export interface UsePlatformOverviewResult {
   operations: InfiniteTransactionsState
-  tokenCount: number | null
-  tokenCountLoading: boolean
+  tokens: PlatformToken[]
+  tokensLoading: boolean
+  tokensPending: boolean
+  tokensIncomplete: boolean
+  reloadTokens: () => void
   reload: () => void
 }
 
-/** Newest operations and held token count across the wallet identities. */
-export function usePlatformOverview (identities: Identity[], network: NetworkType): UsePlatformOverviewResult {
+export function usePlatformOverview (identities: Identity[], network: NetworkType, shielded: GetShieldedTokenSyncStateResponse | null): UsePlatformOverviewResult {
   const platformExplorerClient = usePlatformExplorerClient()
-  const [tokenCountState, executeTokenCount, , resetTokenCount] = useAsyncState<number | null>(null)
+  const [state, execute, , reset] = useAsyncState<IdentityTokens[]>(null, { initialLoading: identities.length > 0 })
   const [reloadCount, setReloadCount] = useState(0)
 
-  const identifiers = identities.map(identity => identity.identifier).join(',')
+  const identifiers = [...new Set(identities.map(identity => identity.identifier))].join(',')
 
   const source = useMemo((): TransactionsSource | null => {
     if (identifiers === '') return null
@@ -46,32 +50,27 @@ export function usePlatformOverview (identities: Identity[], network: NetworkTyp
 
   const operations = useInfiniteTransactions(source)
 
-  // Distinct tokens with a positive balance across all identities.
-  const loadTokenCount = useCallback((keepData: boolean = false): void => {
+  const loadTokens = useCallback((keepData: boolean = false): void => {
     if (identifiers === '') {
-      resetTokenCount()
+      reset()
       return
     }
+    const tasks = identifiers.split(',').map(identityId => async () => ({
+      identityId,
+      tokens: await platformExplorerClient.fetchAllTokens(identityId, network).catch(() => null)
+    }))
+    void execute(async () => await promisePool(tasks, 4), { keepData })
+  }, [platformExplorerClient, identifiers, network, execute, reset])
 
-    const countTokens = async (): Promise<number | null> => {
-      const lists = await Promise.all(identifiers.split(',').map(async identifier => await platformExplorerClient
-        .fetchAllTokens(identifier, network)
-        .catch(() => null)
-      ))
-
-      const known = lists.filter((list): list is TokenData[] => list != null)
-      return known.length > 0 ? countHeldTokens(known) : null
-    }
-
-    void executeTokenCount(countTokens, { keepData })
-  }, [platformExplorerClient, identifiers, network, executeTokenCount, resetTokenCount])
-
-  useEffect(() => { loadTokenCount() }, [loadTokenCount])
+  useEffect(() => { loadTokens() }, [loadTokens])
+  const { rows, incomplete } = useMemo(() => collectPlatformTokens(state.data ?? [], shielded?.snapshots ?? [], shielded?.tokenIds), [state.data, shielded])
+  const reloadTokens = useCallback((): void => loadTokens(true), [loadTokens])
 
   const reload = useCallback((): void => {
     setReloadCount(previous => previous + 1)
-    loadTokenCount(true)
-  }, [loadTokenCount])
+    reloadTokens()
+  }, [reloadTokens])
 
-  return { operations, tokenCount: tokenCountState.data, tokenCountLoading: tokenCountState.loading, reload }
+  const tokensPending = identifiers !== '' && state.data == null && state.error == null
+  return { operations, tokens: rows, tokensLoading: state.loading, tokensPending, tokensIncomplete: incomplete || state.error != null, reloadTokens, reload }
 }

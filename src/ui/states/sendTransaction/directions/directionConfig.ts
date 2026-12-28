@@ -82,6 +82,38 @@ const WITHDRAWAL = {
   feeSource: 'withdrawal' as const
 }
 
+export const SHIELDED_TOKEN_DETAILS: Partial<Record<TransferMode, DirectionDetails>> = {
+  tokenShield: {
+    ...SINGLE_HASH,
+    confirmLabel: 'Shield',
+    hasProgress: true,
+    successMessage: SENT_TO_OWN_SHIELDED,
+    feeSource: 'identityEstimate',
+    infoCard: {
+      title: 'Shield tokens',
+      text: 'Your sender identity and amount are public when tokens enter the pool. Your identity pays the fee in Dash credits.'
+    }
+  },
+  tokenUnshield: {
+    ...SINGLE_HASH,
+    confirmLabel: 'Unshield',
+    hasProgress: true,
+    successMessage: SENT_TO_IDENTITY,
+    feeSource: 'shieldedEstimate',
+    infoCard: {
+      title: 'Unshield tokens',
+      text: 'The recipient identity and amount are public when tokens leave the pool.'
+    }
+  },
+  shieldedTokenTransfer: {
+    ...SINGLE_HASH,
+    confirmLabel: 'Send',
+    hasProgress: true,
+    successMessage: SENT_TO_SHIELDED_ADDRESS,
+    feeSource: 'shieldedEstimate'
+  }
+}
+
 // Details of every supported direction; unsupported pairs have no entry.
 export const DIRECTION_DETAILS: Partial<Record<Direction, DirectionDetails>> = {
   'core->core': {

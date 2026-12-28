@@ -5,14 +5,15 @@ import { Banner, SummaryRow } from '../../../components/cards'
 import { TransactionHashBlock } from '../../../components/transactions'
 import { canShieldToOthers, dashAmountToUsd, formatDashAmount, getCoreTransactionExplorerUrl, isShieldToMyself } from '../../../../utils'
 import type { NetworkType } from '../../../../types'
-import { CONTINUED_TRANSFER_MESSAGE, UNSENDABLE_FUNDING_MESSAGE, transferErrorMessage } from '../constants'
+import { CONTINUED_TRANSFER_MESSAGE, SHIELDED_TOKEN_SIGNING_KEY_REQUIRED, UNSENDABLE_FUNDING_MESSAGE, transferErrorMessage } from '../constants'
 import { SENT_TO_SHIELDED_ADDRESS } from '../directions/directionConfig'
 import type { DirectionConfig, HashType } from '../directions/directionConfig'
 import type { SourceBalance } from '../hooks/useSourceBalance'
 import type { TransferFee } from '../hooks/useTransferFee'
 import type { DiscardState } from '../hooks/useTransferRetry'
 import type { TransferHashes } from '../hooks/useTransferOperation'
-import type { TransferDraft } from '../types'
+import { useIndexedShieldedTokenFee } from '../hooks/useIndexedShieldedTokenFee'
+import { isShieldedTokenMode, type TransferDraft } from '../types'
 import { TransferDetails } from './TransferDetails'
 
 export type TransferOutcome =
@@ -49,7 +50,13 @@ const hashLabel = (hashType: HashType, draft: TransferDraft): string =>
 // Final screen of the send wizard for a successful or failed transfer.
 export function ResultStep ({ outcome, draft, config, amount, balance, fee, isPrepaid, received, rate, network, onDone, onRetry, discard, onDiscard }: ResultStepProps): React.JSX.Element {
   const isSuccess = outcome.type === 'success'
-  const actualFee = outcome.type === 'success' ? outcome.fee : undefined
+  const missingSigningKey = outcome.type === 'error' && outcome.message === SHIELDED_TOKEN_SIGNING_KEY_REQUIRED
+  const responseFee = outcome.type === 'success' ? outcome.fee : undefined
+  const platformHash = outcome.type === 'success' && responseFee == null && isShieldedTokenMode(config.mode)
+    ? outcome.hashes.platform ?? null
+    : null
+  const indexedFee = useIndexedShieldedTokenFee(platformHash, network)
+  const actualFee = responseFee ?? indexedFee
   const credited = outcome.type === 'success' ? outcome.credited ?? null : null
   // Finished an earlier paid operation: its amount comes from the response, never from the draft.
   const continued = outcome.type === 'success' && outcome.continued === true
@@ -57,14 +64,24 @@ export function ResultStep ({ outcome, draft, config, amount, balance, fee, isPr
   const shown = continued ? credited : { amount, decimals: balance.decimals }
   const usd = draft.asset.type === 'dash' && shown != null ? dashAmountToUsd(shown.amount, shown.decimals, rate) : undefined
   const successMessage = canShieldToOthers(draft) && !isShieldToMyself(draft) ? SENT_TO_SHIELDED_ADDRESS : config.successMessage
+  const message = missingSigningKey
+    ? (
+      <div className='flex flex-col gap-2'>
+        <Text size='md'>Missing an enabled <strong>Authentication / Critical</strong> private key</Text>
+        <Text size='sm' dim>
+          Select an identity that has this key, or add one in Private Keys if this identity has an <strong>Authentication / Master</strong> key available.
+        </Text>
+      </div>
+      )
+    : isSuccess ? successMessage : transferErrorMessage(balance.unit)
 
   return (
-    <div className={`flex flex-col ${isSuccess ? 'gap-4' : 'gap-6'}`}>
+    <div className={`flex grow flex-col ${isSuccess ? 'gap-3' : 'gap-6'}`}>
       <ResultHeader
         status={outcome.type}
         amount={shown != null ? <><span className='font-bold'>{formatDashAmount(shown.amount, shown.decimals)}</span> {balance.unit}</> : <span className='font-bold'>Completed</span>}
         usd={usd}
-        message={isSuccess ? successMessage : transferErrorMessage(balance.unit)}
+        message={message}
       />
 
       <TransferDetails draft={draft} amount={amount} balance={balance} fee={actualFee ?? fee} feeExact={actualFee != null} received={continued ? null : received} credited={credited} rate={rate} prepaid={prepaid} />
@@ -75,11 +92,11 @@ export function ResultStep ({ outcome, draft, config, amount, balance, fee, isPr
         const hash = outcome.hashes[hashType]
         const isCoreHash = hashType === 'core' || (hashType === 'single' && draft.from.type === 'core')
         return hash != null
-          ? <TransactionHashBlock key={hashType} hash={hash} network={network} label={hashLabel(hashType, draft)} explorerUrl={isCoreHash ? getCoreTransactionExplorerUrl(hash, network) : undefined} compactSpacing />
+          ? <TransactionHashBlock key={hashType} hash={hash} network={network} label={hashLabel(hashType, draft)} explorerUrl={isCoreHash ? getCoreTransactionExplorerUrl(hash, network) : undefined} className='!gap-2 !py-1.5' />
           : <SummaryRow key={hashType} label={hashLabel(hashType, draft)} value='Pending' />
       })}
 
-      {outcome.type === 'error' && (
+      {outcome.type === 'error' && !missingSigningKey && (
         <Accordion title='Details'>
           <Text size='xs' className='break-words'>{outcome.message}</Text>
         </Accordion>
@@ -97,7 +114,7 @@ export function ResultStep ({ outcome, draft, config, amount, balance, fee, isPr
         </Banner>
       )}
 
-      <Button colorScheme='brand' size='xl' className='w-full' onClick={isSuccess ? onDone : onRetry}>
+      <Button colorScheme='brand' size='xl' className='mt-auto w-full shrink-0' onClick={isSuccess ? onDone : onRetry}>
         {isSuccess ? 'Done' : 'Retry'}
       </Button>
     </div>

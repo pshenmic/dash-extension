@@ -64,4 +64,10 @@ describe('ShieldedService.confirmSpend', () => {
   it('reports nothing spent when there are no nullifiers to check', async () => {
     expect(await service.allSpent([])).toBe(false)
   })
+  it('does not equate spent token nullifiers with this transition executing', async () => {
+    sdk.stateTransitions.waitForStateTransitionResult.mockRejectedValue(new Error('proof unavailable'))
+    sdk.shielded.getShieldedNullifiers.mockResolvedValue(spentStatuses(NULLIFIERS))
+    await expect(service.confirmSpend(stateTransition, NULLIFIERS, 'tokenId')).rejects.toThrow('stHash could not be confirmed')
+    expect(sdk.shielded.getShieldedNullifiers).toHaveBeenCalledWith(NULLIFIERS, 'tokenId')
+  })
 })

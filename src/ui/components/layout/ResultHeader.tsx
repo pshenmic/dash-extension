@@ -6,7 +6,7 @@ interface ResultHeaderProps {
   status: 'success' | 'error'
   amount: React.ReactNode
   usd?: string | null
-  message: string
+  message: React.ReactNode
   // 3D image shown instead of the plain status circle, with the status badge on its corner.
   illustration?: string
   className?: string
@@ -47,9 +47,9 @@ export function ResultHeader ({ status, amount, usd, message, illustration, clas
           />
         )}
       </div>
-      <Text size='xs' weight='medium' dim>
-        {message}
-      </Text>
+      {typeof message === 'string'
+        ? <Text size='xs' weight='medium' dim>{message}</Text>
+        : message}
     </div>
   )
 }

@@ -6,7 +6,7 @@ import type { EndpointTypeOption } from '../../../../components/transfer'
 import { InfoCard } from '../../../../components/common'
 import { canShieldToOthers, formatDashAmount, getSourceUnavailableReason, isShieldToMyself, shownFee } from '../../../../../utils'
 import type { TransferCapabilities } from '../../../../../utils'
-import type { NetworkType, TokenData } from '../../../../../types'
+import type { NetworkType } from '../../../../../types'
 import { UNAVAILABLE_REASON_HINTS } from '../../constants'
 import { FEE_PLACEHOLDER } from '../../directions/directionConfig'
 import { resolveDirection } from '../../directions/resolveDirection'
@@ -28,7 +28,8 @@ interface FromToStepProps {
   balance: SourceBalance
   rate: number | null
   shielded: React.ComponentProps<typeof SourceRow>['shielded']
-  tokens: TokenData[]
+  showAssets: boolean
+  hasTokens: boolean
   fee: TransferFee | null
   network: NetworkType
   ownCoreAddress: string | null
@@ -40,6 +41,9 @@ interface FromToStepProps {
   onOpenRecipients: () => void
   advancedSummary: React.ReactNode
   unfinishedOperations: React.ReactNode
+  feePayer?: React.ReactNode
+  availabilityMessage?: string | null
+  onRetryAvailability?: () => void
   onNext: () => void
 }
 
@@ -54,7 +58,8 @@ export function FromToStep ({
   balance,
   rate,
   shielded,
-  tokens,
+  showAssets,
+  hasTokens,
   fee,
   network,
   ownCoreAddress,
@@ -66,10 +71,13 @@ export function FromToStep ({
   onOpenRecipients,
   advancedSummary,
   unfinishedOperations,
+  feePayer,
+  availabilityMessage,
+  onRetryAvailability,
   onNext
 }: FromToStepProps): React.JSX.Element {
   const fromOptions = typeOrder.map((type): EndpointTypeOption => {
-    const reason = getSourceUnavailableReason(type, draft.asset, capabilities)
+    const reason = getSourceUnavailableReason(type, type === draft.from.type ? draft.asset : { type: 'dash' }, capabilities)
     const hint = reason != null ? UNAVAILABLE_REASON_HINTS[reason] : undefined
     return { type, disabled: reason != null, hint }
   })
@@ -85,18 +93,18 @@ export function FromToStep ({
   const feeText = feeShown != null ? `${feeShown.isApproximate === true ? '~' : ''}${formatDashAmount(feeShown.amount, feeShown.decimals)} Dash` : 'small'
 
   return (
-    <div className='flex flex-col gap-6'>
+    <div className='flex grow flex-col gap-6'>
       <div className='flex flex-col'>
         <EndpointCard label='From' position='top'>
           <div className='flex gap-3'>
             <EndpointTypeSelect value={draft.from.type} options={fromOptions} onChange={(type) => actions.setFromType(type)} className='flex-1 min-w-0' />
-            {draft.from.type === 'identity' && (
+            {showAssets && (
               <SideActionButton
                 icon={<CreditsIcon className='w-4 h-4' />}
                 title='Asset'
                 subtitle={balance.unit}
                 onClick={onOpenAsset}
-                disabled={tokens.length === 0}
+                disabled={!hasTokens}
                 className='shrink-0 max-w-[45%]'
               />
             )}
@@ -109,6 +117,7 @@ export function FromToStep ({
             rate={rate}
             shielded={shielded}
           />
+          {feePayer}
         </EndpointCard>
 
         <EndpointCard
@@ -165,9 +174,12 @@ export function FromToStep ({
         </InfoCard>
       )}
 
+      {availabilityMessage != null && <Text size='sm' dim>{availabilityMessage}</Text>}
+      {onRetryAvailability != null && <Button colorScheme='lightBlue' onClick={onRetryAvailability}>Retry</Button>}
+
       {unfinishedOperations}
 
-      <Button colorScheme='brand' size='xl' className='w-full' disabled={!canContinue} onClick={onNext}>
+      <Button colorScheme='brand' size='xl' className='mt-auto w-full shrink-0' disabled={!canContinue} onClick={onNext}>
         Next
       </Button>
     </div>

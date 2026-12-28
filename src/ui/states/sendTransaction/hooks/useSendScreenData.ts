@@ -6,6 +6,7 @@ interface UseSendScreenDataResult {
   balance: bigint | null
   rate: number | null
   tokensState: AsyncState<TokenData[]>
+  retryTokens: () => void
 }
 
 // Balance, tokens and the exchange rate of the sending identity; null identity loads the rate only.
@@ -15,6 +16,7 @@ export function useSendScreenData (identityId: string | null, network: NetworkTy
   const [balance, setBalance] = useState<bigint | null>(null)
   const [rate, setRate] = useState<number | null>(null)
   const [tokensState, loadTokens] = useAsyncState<TokenData[]>()
+  const [tokenRevision, setTokenRevision] = useState(0)
 
   useEffect(() => {
     setBalance(null)
@@ -35,9 +37,10 @@ export function useSendScreenData (identityId: string | null, network: NetworkTy
 
   // Without an identity the list resolves empty, so the screen still leaves the loading state.
   useEffect(() => {
-    loadTokens(async () => identityId == null ? [] : await platformExplorerClient.fetchTokens(identityId, network, 100, 1))
-      .catch(e => console.log('loadTokens error:', e))
-  }, [identityId, network, platformExplorerClient, loadTokens])
+    const controller = new AbortController()
+    void loadTokens(async () => identityId == null ? [] : await platformExplorerClient.fetchAllTokens(identityId, network, controller.signal))
+    return () => controller.abort()
+  }, [identityId, network, platformExplorerClient, loadTokens, tokenRevision])
 
-  return { balance, rate, tokensState }
+  return { balance, rate, tokensState, retryTokens: () => setTokenRevision(value => value + 1) }
 }

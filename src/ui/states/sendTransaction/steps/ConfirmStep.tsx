@@ -3,7 +3,7 @@ import { Accordion, Button, Identifier, Text } from 'dash-ui-kit/react'
 import { PasswordField } from '../../../components/forms'
 import { Banner } from '../../../components/cards'
 import { formatDashAmount, parseDashAmount } from '../../../../utils'
-import { SHIELDED_MODES } from '../types'
+import { isShieldedTokenMode, SHIELDED_MODES } from '../types'
 import { KEEP_OPEN_MESSAGE, PREPAID_TRANSFER_MESSAGE, WITHDRAW_WARNINGS, interruptedTransferMessage, recipientsCountLabel } from '../constants'
 import type { DirectionConfig } from '../directions/directionConfig'
 import type { SourceBalance } from '../hooks/useSourceBalance'
@@ -31,12 +31,13 @@ interface ConfirmStepProps {
 // Step 3 of the send wizard: transfer details, password and the action button.
 export function ConfirmStep ({ draft, config, amount, balance, fee, received, isPrepaid, typedAmount, rate, isSubmitting, passwordError, onPasswordChange, onConfirm }: ConfirmStepProps): React.JSX.Element {
   const [password, setPassword] = useState('')
-  const isProving = SHIELDED_MODES.includes(config.mode) || config.mode === 'coreShield'
+  const isShieldedToken = isShieldedTokenMode(config.mode)
+  const isProving = SHIELDED_MODES.includes(config.mode) || config.mode === 'coreShield' || isShieldedToken
   const isCrossLayerFromCore = draft.from.type === 'core' && draft.to.type !== 'core'
   const isAmountReplaced = isPrepaid && typedAmount != null && typedAmount !== amount
 
   return (
-    <div className='flex flex-col gap-6'>
+    <div className='flex grow flex-col gap-6'>
       <TransferDetails draft={draft} amount={amount} balance={balance} fee={fee} received={received} rate={rate} showTotal prepaid={isPrepaid} />
 
       {draft.isAdvanced && (
@@ -55,6 +56,9 @@ export function ConfirmStep ({ draft, config, amount, balance, fee, received, is
       <Banner variant='info' message={isPrepaid && !isAmountReplaced ? PREPAID_TRANSFER_MESSAGE : null} />
       <Banner variant='warning' message={isAmountReplaced ? interruptedTransferMessage(formatDashAmount(amount, balance.decimals)) : null} />
       <Banner variant='warning' message={WITHDRAW_WARNINGS[config.mode] ?? null} />
+      {isShieldedToken && (
+        <Text size='sm' dim>The signing identity needs an enabled Authentication private key at the Critical security level.</Text>
+      )}
 
       <PasswordField
         label='Password'
@@ -65,17 +69,18 @@ export function ConfirmStep ({ draft, config, amount, balance, fee, received, is
         variant='outlined'
       />
 
-      {isCrossLayerFromCore && <Text size='xs' dim className='text-center -mb-3'>{KEEP_OPEN_MESSAGE}</Text>}
-
-      <Button
-        colorScheme='brand'
-        size='xl'
-        className='w-full'
-        disabled={isSubmitting || password === ''}
-        onClick={() => onConfirm(password)}
-      >
-        {isSubmitting ? (isProving ? 'Building proof - keep this open...' : 'Sending...') : config.confirmLabel}
-      </Button>
+      <div className='mt-auto flex shrink-0 flex-col gap-3'>
+        {isCrossLayerFromCore && <Text size='xs' dim className='text-center'>{KEEP_OPEN_MESSAGE}</Text>}
+        <Button
+          colorScheme='brand'
+          size='xl'
+          className='w-full'
+          disabled={isSubmitting || password === ''}
+          onClick={() => onConfirm(password)}
+        >
+          {isSubmitting ? (isProving ? 'Building proof - keep this open...' : 'Sending...') : config.confirmLabel}
+        </Button>
+      </div>
     </div>
   )
 }

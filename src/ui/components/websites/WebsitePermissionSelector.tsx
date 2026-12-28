@@ -1,5 +1,6 @@
 import React, { useId, useState } from 'react'
-import { Avatar, ChevronIcon, Identifier, Text, WalletIcon } from 'dash-ui-kit/react'
+import { ChevronIcon, Identifier, Text, WalletIcon } from 'dash-ui-kit/react'
+import { IdentityAvatars } from '../common'
 import { CORE_DASH_DECIMALS, formatDashAmount, PLATFORM_DASH_DECIMALS } from '../../../utils'
 import { WebsitePermissionButton } from './WebsitePermissionButton'
 import { WebsitePermissionRow } from './WebsitePermissionRow'
@@ -89,11 +90,7 @@ export function WebsitePermissionSelectors ({ permissions, disabled = false, gro
                 </span>
               )}
               {type === 'identities' && selected.length > 0 && (
-                <span aria-hidden='true' className='flex -space-x-1.5 shrink-0'>
-                  {selected.slice(0, 3).map(identifier => (
-                    <Avatar key={identifier} username={identifier} className='size-4 rounded-full ring-2 ring-white bg-white' />
-                  ))}
-                </span>
+                <IdentityAvatars identifiers={selected} />
               )}
               <Text size='sm' weight='medium' className={`truncate ${highlighted ? '!text-brand-dark' : '!text-dash-brand'}`}>{summary}</Text>
               <ChevronIcon className={`size-2.5 shrink-0 text-dash-brand transition-transform ${open ? 'rotate-180' : ''}`} />

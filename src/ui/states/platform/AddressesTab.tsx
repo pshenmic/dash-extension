@@ -13,6 +13,8 @@ import {
 } from 'dash-ui-kit/react'
 import { IconChip, RefreshButton } from '../../components/common'
 import { PasswordGate } from '../../components/forms'
+import { IncomingGate } from './IncomingGate'
+import type { PlatformIncoming } from './usePlatformIncoming'
 import { usePlatformExplorerClient, type UsePlatformAddressesResult, type UseShieldedAddressesResult } from '../../hooks'
 import { type AddressData, type ShieldedAddressData } from '../../components/addresses'
 import type { OutletContext } from '../../types/OutletContext'
@@ -30,6 +32,7 @@ interface AddressesTabProps {
   platform: UsePlatformAddressesResult
   /** Owned by the dashboard, shared with the balance block. */
   shielded: UseShieldedAddressesResult
+  incoming: PlatformIncoming
   /** Controlled by the dashboard: the balance block's Unlock opens the Shield sub-tab. */
   addressType: AddressType
   onAddressTypeChange: (type: AddressType) => void
@@ -180,7 +183,7 @@ function ShieldedAddressRow ({
       address={item.address}
       hide={hide}
       loading={item.loading ?? false}
-      metaLabel='Notes'
+      metaLabel='Credit notes'
       metaValue={item.spendableNotes != null ? String(item.spendableNotes) : '—'}
       credits={item.balance}
       fiat={fiat}
@@ -193,6 +196,7 @@ export function AddressesTab ({
   hide,
   platform,
   shielded,
+  incoming,
   addressType,
   onAddressTypeChange
 }: AddressesTabProps): React.JSX.Element {
@@ -222,12 +226,6 @@ export function AddressesTab ({
     platform.cancelPassword()
   }
 
-  const handleShieldedSync = async (password: string): Promise<string | null> => {
-    const syncError = await shielded.sync(password)
-    if (syncError == null) setCheckingShielded(false)
-    return syncError
-  }
-
   const handleAdd = (): void => {
     if (addressType === 'platform') {
       void platform.generate()
@@ -239,7 +237,7 @@ export function AddressesTab ({
 
   const addDisabled = addressType === 'platform'
     ? platform.isLoading || platform.isGenerating
-    : !shielded.hasLoaded || shielded.isSyncing || shielded.isGenerating || creatingShielded
+    : !shielded.hasLoaded || incoming.busy || creatingShielded || checkingShielded
 
   const handleShieldedGenerate = async (password: string): Promise<string | null> => {
     const generateError = await shielded.generate(password)
@@ -296,8 +294,8 @@ export function AddressesTab ({
               Add Address
             </Text>
           </Button>
-          {addressType === 'shield' && (shielded.hasLoaded || shielded.isSyncing) && (
-            <RefreshButton variant='subtle' label='Check for incoming shielded notes' loading={shielded.isSyncing} onClick={() => { if (!shielded.isSyncing) setCheckingShielded(checking => !checking) }} />
+          {addressType === 'shield' && !creatingShielded && (shielded.hasLoaded || incoming.busy) && (
+            <RefreshButton variant='subtle' label='Check incoming shielded Dash and tokens' loading={incoming.busy} onClick={() => { if (!incoming.busy) setCheckingShielded(checking => !checking) }} />
           )}
         </div>
       </div>
@@ -351,20 +349,11 @@ export function AddressesTab ({
 
       {addressType === 'shield' && (
         <>
-          {!shielded.hasLoaded && !shielded.isSyncing && (
-            <PasswordGate
-              description='Enter your password to sync shielded addresses.'
-              submitLabel='Sync Shielded Addresses'
-              onSubmit={handleShieldedSync}
-            />
+          {(!shielded.hasLoaded || checkingShielded) && (
+            <IncomingGate incoming={incoming} onClose={shielded.hasLoaded ? () => setCheckingShielded(false) : undefined} />
           )}
-          {shielded.hasLoaded && checkingShielded && !shielded.isSyncing && (
-            <PasswordGate
-              description='Enter your password to check for incoming shielded notes.'
-              submitLabel='Check incoming'
-              onSubmit={handleShieldedSync}
-              onCancel={() => { setCheckingShielded(false) }}
-            />
+          {incoming.tokenError && shielded.hasLoaded && !checkingShielded && (
+            <Text size='sm' color='red'>Check incoming again to update shielded tokens.</Text>
           )}
           {shielded.error != null && (
             <ValueCard colorScheme='red' size='xl'>
