@@ -1,3 +1,4 @@
+import { validateRepositoryScopePayload } from '../../../../utils/validateRepositoryScopePayload'
 import { EventData } from '../../../../types/EventData'
 import { validateIdentifier } from '../../../../utils'
 import { APIHandler } from '../../APIHandler'
@@ -24,7 +25,11 @@ export class SwitchIdentityHandler implements APIHandler {
       throw new Error('Wallet is not chosen')
     }
 
-    await this.walletRepository.switchIdentity(payload.identity)
+    if (payload.walletId != null && (payload.walletId !== wallet.walletId || payload.network !== wallet.network)) {
+      throw new Error('The selected wallet or network changed')
+    }
+
+    await this.walletRepository.forScope(wallet).switchIdentity(payload.identity)
 
     return {}
   }
@@ -34,6 +39,6 @@ export class SwitchIdentityHandler implements APIHandler {
       return `Invalid identity identifier: ${payload.identity}`
     }
 
-    return null
+    return validateRepositoryScopePayload(payload)
   }
 }

@@ -1,3 +1,4 @@
+import { validateRepositoryScopePayload } from '../../../../utils/validateRepositoryScopePayload'
 import { IdentitiesRepository } from '../../../repository/IdentitiesRepository'
 import { EventData } from '../../../../types'
 import { APIHandler } from '../../APIHandler'
@@ -36,7 +37,14 @@ export class ImportIdentityHandler implements APIHandler {
       throw new Error('Importing identity only possible in keystore wallet mode')
     }
 
-    const identity = await this.identitiesRepository.getByIdentifier(payload.identity)
+    const { network, walletId } = wallet
+    if (payload.walletId != null && (payload.walletId !== walletId || payload.network !== network)) {
+      throw new Error('The selected wallet or network changed')
+    }
+
+    const scope = { network, walletId }
+    const identitiesRepository = this.identitiesRepository.forScope(scope)
+    const identity = await identitiesRepository.getByIdentifier(payload.identity)
 
     if (identity != null) {
       throw new Error(`Identity with identifier ${payload.identity} already exists`)
@@ -57,13 +65,13 @@ export class ImportIdentityHandler implements APIHandler {
         .filter((identityPublicKey: IdentityPublicKeyWASM) => identityPublicKey.getPublicKeyHash() ===
               PrivateKeyWASM.fromHex(privateKey, wallet.network).getPublicKeyHash())
 
-      await this.keypairRepository.add(payload.identity, privateKey, identityPublicKey.keyId)
+      await this.keypairRepository.add(payload.identity, privateKey, identityPublicKey.keyId, false, scope)
     }
 
-    const identities = await this.identitiesRepository.getAll()
+    const identities = await identitiesRepository.getAll()
     const index = findNextLocalIdentityIndex(identities.map((identity) => identity.index))
 
-    await this.identitiesRepository.create(payload.identity, IdentityType.regular, index)
+    await identitiesRepository.create(payload.identity, IdentityType.regular, index)
 
     return {}
   }
@@ -81,6 +89,6 @@ export class ImportIdentityHandler implements APIHandler {
       return 'Private keys should be in hex format'
     }
 
-    return null
+    return validateRepositoryScopePayload(payload)
   }
 }

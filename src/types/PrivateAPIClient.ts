@@ -151,6 +151,7 @@ import { ListPendingAssetLocksResponse } from './messages/response/ListPendingAs
 import { ListAssetLockFundingAddressesPayload } from './messages/payloads/ListAssetLockFundingAddressesPayload'
 import { ListAssetLockFundingAddressesResponse } from './messages/response/ListAssetLockFundingAddressesResponse'
 import { HasAssetLockFundingAddressesResponse } from './messages/response/HasAssetLockFundingAddressesResponse'
+import { RepositoryScope } from './RepositoryScope'
 import { ScopedPayload } from '../utils/validateRepositoryScopePayload'
 import { RecoverAssetLockFundsPayload } from './messages/payloads/RecoverAssetLockFundsPayload'
 import { RecoverAssetLockFundsResponse } from './messages/response/RecoverAssetLockFundsResponse'
@@ -232,8 +233,8 @@ export class PrivateAPIClient {
     await this._rpcCall(MessagingMethods.SET_WALLET_LABEL, payload)
   }
 
-  async importIdentity (identity: string, privateKeys: string[]): Promise<void> {
-    const payload: ImportIdentityPayload = { identity, privateKeys }
+  async importIdentity (identity: string, privateKeys: string[], scope?: RepositoryScope): Promise<void> {
+    const payload: ImportIdentityPayload = { identity, privateKeys, ...scope }
 
     return await this._rpcCall(MessagingMethods.IMPORT_IDENTITY, payload)
   }
@@ -285,10 +286,8 @@ export class PrivateAPIClient {
     return currentIdentity
   }
 
-  async switchIdentity (identity: string): Promise<VoidResponse> {
-    const payload: SwitchIdentityPayload = {
-      identity
-    }
+  async switchIdentity (identity: string, scope?: RepositoryScope): Promise<VoidResponse> {
+    const payload: SwitchIdentityPayload = { identity, ...scope }
 
     return await this._rpcCall(MessagingMethods.SWITCH_IDENTITY, payload)
   }
@@ -309,8 +308,8 @@ export class PrivateAPIClient {
     return response.keyIds
   }
 
-  async getIdentities (): Promise<Identity[]> {
-    const payload: EmptyPayload = {}
+  async getIdentities (scope?: RepositoryScope): Promise<Identity[]> {
+    const payload: ScopedPayload = { ...scope }
 
     const response: GetIdentitiesResponse = await this._rpcCall(MessagingMethods.GET_IDENTITIES, payload)
 

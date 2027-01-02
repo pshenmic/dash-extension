@@ -1,6 +1,7 @@
+import { EventData } from '../../../../types/EventData'
 import { IdentitiesRepository } from '../../../repository/IdentitiesRepository'
 import { APIHandler } from '../../APIHandler'
-import { EmptyPayload } from '../../../../types/messages/payloads/EmptyPayload'
+import { ScopedPayload, validateRepositoryScopePayload } from '../../../../utils/validateRepositoryScopePayload'
 import { GetIdentitiesResponse } from '../../../../types/messages/response/GetIdentitiesResponse'
 
 export class GetIdentitiesHandler implements APIHandler {
@@ -10,13 +11,17 @@ export class GetIdentitiesHandler implements APIHandler {
     this.identitiesRepository = identitiesRepository
   }
 
-  async handle (): Promise<GetIdentitiesResponse> {
-    const identities = await this.identitiesRepository.getAll()
+  async handle (event: EventData): Promise<GetIdentitiesResponse> {
+    const { walletId, network }: ScopedPayload = event.payload ?? {}
+    const repository = walletId != null && network != null
+      ? this.identitiesRepository.forScope({ walletId, network })
+      : this.identitiesRepository
+    const identities = await repository.getAll()
 
     return { identities }
   }
 
-  validatePayload (payload: EmptyPayload): null | string {
-    return null
+  validatePayload (payload: ScopedPayload): null | string {
+    return validateRepositoryScopePayload(payload ?? {})
   }
 }

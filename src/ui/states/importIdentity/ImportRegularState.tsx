@@ -1,11 +1,12 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useSdk, useExtensionAPI } from '../../hooks'
 import { useNavigate, useOutletContext } from 'react-router-dom'
-import type { OutletContext } from '../../types/OutletContext'
+import type { RepositoryScope } from '../../../types/RepositoryScope'
+import type { OutletContext, SavedIdentityImport } from '../../types/OutletContext'
 import { Button } from 'dash-ui-kit/react'
 import { processPrivateKey, ProcessedPrivateKey } from '../../../utils'
 import { withAccessControl } from '../../components/auth/withAccessControl'
-import { WalletType, NetworkType } from '../../../types'
+import { WalletType } from '../../../types'
 import { IdentityPreview } from '../../components/Identities'
 import { TitleBlock } from '../../components/layout/TitleBlock'
 import { Banner } from '../../components/cards'
@@ -16,7 +17,7 @@ import { PrivateKeyWASM, IdentityWASM } from 'dash-platform-sdk/types'
 function ImportRegularState (): React.JSX.Element {
   const navigate = useNavigate()
   const sdk = useSdk()
-  const { currentNetwork, currentWallet, setCurrentIdentity } = useOutletContext<OutletContext>()
+  const { currentNetwork, currentWallet, finishIdentityImport } = useOutletContext<OutletContext>()
 
   const extensionAPI = useExtensionAPI()
   const [privateKeyInputs, setPrivateKeyInputs] = useState<PrivateKeyInputData[]>([
@@ -24,6 +25,9 @@ function ImportRegularState (): React.JSX.Element {
   ])
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+  const importInProgress = useRef(false)
+  const mounted = useRef(true)
+  const [savedImport, setSavedImport] = useState<SavedIdentityImport | null>(null)
   const [showPreview, setShowPreview] = useState(false)
   const [previewData, setPreviewData] = useState<{
     identity: {
@@ -39,10 +43,19 @@ function ImportRegularState (): React.JSX.Element {
       }>
     }
     validKeys: Array<{ key: PrivateKeyWASM, identity: IdentityWASM, balance: string }>
+    scope: RepositoryScope
   } | null>(null)
+
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
 
   // Check if selected wallet is keystore type
   useEffect(() => {
+    if (savedImport != null) return
+
+    let cancelled = false
     const checkWalletType = async (): Promise<void> => {
       if (currentWallet == null) {
         void navigate('/choose-wallet-type')
@@ -51,6 +64,7 @@ function ImportRegularState (): React.JSX.Element {
 
       try {
         const wallets = await extensionAPI.getAllWallets()
+        if (cancelled || importInProgress.current) return
         const currentWalletInfo = wallets.find(wallet => wallet.walletId === currentWallet)
 
         if (currentWalletInfo === null || currentWalletInfo === undefined || currentWalletInfo?.type !== WalletType.keystore) {
@@ -58,14 +72,15 @@ function ImportRegularState (): React.JSX.Element {
         }
       } catch (error) {
         console.log('Failed to check wallet type:', error)
-        void navigate('/choose-wallet-type')
+        if (!cancelled && !importInProgress.current) void navigate('/choose-wallet-type')
       }
     }
 
     void checkWalletType().catch(error => {
       console.log('Failed to check wallet type in effect:', error)
     })
-  }, [currentWallet, extensionAPI, navigate])
+    return () => { cancelled = true }
+  }, [currentWallet, extensionAPI, navigate, savedImport])
 
   const addPrivateKeyInput = (): void => {
     const newId = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
@@ -102,6 +117,10 @@ function ImportRegularState (): React.JSX.Element {
     setPrivateKeyInputs(prev => prev.map(input => ({ ...input, hasError: false })))
 
     try {
+      if (currentWallet == null || currentNetwork == null) {
+        return setError('No wallet selected')
+      }
+
       const validIdentities: ProcessedPrivateKey[] = []
       const invalidInputIds: string[] = []
 
@@ -116,8 +135,7 @@ function ImportRegularState (): React.JSX.Element {
         const privateKeyString = input.value.trim()
 
         try {
-          const network = currentNetwork as NetworkType
-          const processed = await processPrivateKey(privateKeyString, sdk, network)
+          const processed = await processPrivateKey(privateKeyString, sdk, currentNetwork)
           validIdentities.push(processed)
         } catch (e) {
           setInputError(input.id, true)
@@ -132,8 +150,7 @@ function ImportRegularState (): React.JSX.Element {
             .filter(input => invalidInputIds.includes(input.id))
             .map(async input => {
               try {
-                const network = currentNetwork as NetworkType
-                await processPrivateKey(input.value.trim(), sdk, network)
+                await processPrivateKey(input.value.trim(), sdk, currentNetwork)
                 return false // No decoding error
               } catch (e) {
                 return true
@@ -189,7 +206,8 @@ function ImportRegularState (): React.JSX.Element {
             balance: validIdentities[0].balance,
             publicKeys: publicKeysData
           },
-          validKeys: validIdentities
+          validKeys: validIdentities,
+          scope: { network: currentNetwork, walletId: currentWallet }
         })
         setShowPreview(true)
       }
@@ -218,41 +236,46 @@ function ImportRegularState (): React.JSX.Element {
   }, [privateKeyInputs])
 
   const confirmImport = (): void => {
-    if (previewData == null) return
+    if (importInProgress.current || (previewData == null && savedImport == null)) return
 
-    importIdentities(previewData.validKeys)
-  }
-
-  const importIdentities = (identitiesToImport: ProcessedPrivateKey[]): void => {
     const run = async (): Promise<void> => {
-      if (identitiesToImport.length === 0) {
-        return setError('No identities found to import')
+      let saved = savedImport
+      if (saved == null && previewData != null) {
+        const { scope } = previewData
+        if (scope.walletId !== currentWallet || scope.network !== currentNetwork) {
+          throw new Error('The wallet or network changed. Return to the original wallet to import these keys.')
+        }
+
+        const identifier = previewData.identity.id
+        const privateKeys = previewData.validKeys.map(({ key }) => key.hex())
+        await extensionAPI.importIdentity(identifier, privateKeys, scope)
+        saved = { identifier, scope }
+        setSavedImport(saved)
+        setPreviewData(null)
+        setPrivateKeyInputs([])
       }
 
-      if (currentWallet == null) {
-        return setError('No wallet selected')
-      }
+      if (saved == null || !mounted.current) return
+      const imported = saved
+      await finishIdentityImport(imported, identities => {
+        if (mounted.current) setSavedImport({ ...imported, identities })
+      })
 
-      // Get all private keys as hex
-      const privateKeys = identitiesToImport.map(({ key }) => key.hex())
-
-      // Use the first identity's identifier for the import
-      const identifier = identitiesToImport[0].identity.id.base58()
-
-      await extensionAPI.importIdentity(identifier, privateKeys)
-      setCurrentIdentity(identifier)
-
-      void navigate('/home')
+      if (mounted.current) void navigate('/home')
     }
 
+    importInProgress.current = true
     setIsLoading(true)
     setError(null)
 
     run()
       .catch(e => {
-        setError((e)?.message ?? e?.toString() ?? 'Unknown error')
+        if (mounted.current) setError(e?.message ?? e?.toString() ?? 'Unknown error')
       })
-      .finally(() => setIsLoading(false))
+      .finally(() => {
+        importInProgress.current = false
+        if (mounted.current) setIsLoading(false)
+      })
   }
 
   const handleCheckClick = (): void => {
@@ -260,6 +283,25 @@ function ImportRegularState (): React.JSX.Element {
   }
 
   const hasValidKeys = privateKeyInputs.some(input => input.value?.trim() !== '' && input.value?.trim() !== undefined)
+
+  if (savedImport != null) {
+    return (
+      <div className='flex flex-col gap-2 flex-1 -mt-16 pb-2'>
+        <TitleBlock
+          title='Identity saved'
+          description='Your keys are saved in the wallet used for this import.'
+        />
+        <Banner variant='error' message={error} className='break-all' />
+        <Button
+          disabled={isLoading}
+          className='w-full h-[3.625rem]'
+          onClick={confirmImport}
+        >
+          {isLoading ? 'Selecting identity…' : 'Retry'}
+        </Button>
+      </div>
+    )
+  }
 
   // Show preview if available
   if (showPreview && (previewData != null)) {

@@ -1,4 +1,4 @@
-import React, { FC, useState, useEffect, useCallback } from 'react'
+import React, { FC, useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react'
 import { Outlet } from 'react-router-dom'
 import { ThemeProvider } from 'dash-ui-kit/react'
 import { useExtensionAPI, useAutoLock } from '../../hooks'
@@ -6,6 +6,7 @@ import { setSdkNetwork } from '../../../utils/sdkLoader'
 import { WalletAccountInfo } from '../../../types/messages/response/GetAllWalletsResponse'
 import { GetStatusResponse } from '../../../types/messages/response/GetStatusResponse'
 import { NetworkType, Identity } from '../../../types'
+import type { SavedIdentityImport } from '../../types/OutletContext'
 import type { HeaderConfigOverride } from '../../types'
 import ScreenLoader from './screens/ScreenLoader'
 import { isTabView, isPopupWindowView } from '../../utils/extensionTab'
@@ -25,6 +26,7 @@ export interface LayoutContext {
   identitiesLoaded: boolean
   reloadWallets: () => Promise<void>
   reloadIdentities: (walletId?: string | null) => Promise<void>
+  finishIdentityImport: (saved: SavedIdentityImport, onListLoaded: (identities: Identity[]) => void) => Promise<void>
   availableIdentities: Identity[]
   createWallet: (walletType: any, mnemonic?: string) => Promise<any>
   headerComponent: React.ReactNode
@@ -49,8 +51,15 @@ const Layout: FC = () => {
   // Which wallet the identities in state came from, so a wallet switch does not
   // let the previous wallet's list count as loaded.
   const [identitiesLoadedFor, setIdentitiesLoadedFor] = useState<string | null>(null)
+  const identityDataVersion = useRef(0)
+  const walletChangesInProgress = useRef(0)
   const [headerComponent, setHeaderComponent] = useState<React.ReactNode>(null)
   const [headerConfigOverride, setHeaderConfigOverride] = useState<HeaderConfigOverride | null>(null)
+
+  const selection = useRef({ network: currentNetwork, walletId: currentWallet })
+  useLayoutEffect(() => {
+    selection.current = { network: currentNetwork, walletId: currentWallet }
+  }, [currentNetwork, currentWallet])
 
   const loadWallets = useCallback(async (): Promise<WalletAccountInfo[]> => {
     if (!isApiReady) return []
@@ -69,28 +78,34 @@ const Layout: FC = () => {
   // walletId is for callers that switched wallet in the same tick and still hold the old currentWallet.
   const loadIdentities = useCallback(async (walletId: string | null = currentWallet): Promise<void> => {
     if (!isApiReady || walletId == null) return
+    const version = identityDataVersion.current
     try {
-      const identities = await extensionAPI.getIdentities()
+      const identities = await extensionAPI.getIdentities({ network: currentNetwork, walletId })
+      if (version !== identityDataVersion.current) return
       setAvailableIdentities(identities)
       setIdentitiesLoadedFor(walletId)
     } catch (error) {
       console.log('Failed to load identities:', error)
     }
-  }, [isApiReady, currentWallet, extensionAPI])
+  }, [isApiReady, currentWallet, currentNetwork, extensionAPI])
 
   const loadCurrentIdentity = useCallback(async (): Promise<void> => {
     if (!isApiReady || currentWallet == null) return
+    const version = identityDataVersion.current
     try {
       const identity = await extensionAPI.getCurrentIdentity()
+      if (version !== identityDataVersion.current) return
       setCurrentIdentity(identity)
     } catch (error) {
       console.log('Failed to load current identity:', error)
     }
-  }, [isApiReady, currentWallet, extensionAPI])
+  }, [isApiReady, currentWallet, currentNetwork, extensionAPI])
 
   const applyNetworkChange = useCallback(async (network: NetworkType): Promise<void> => {
     if (!isApiReady) return
 
+    identityDataVersion.current++
+    walletChangesInProgress.current++
     try {
       setSdkNetwork(network)
       await extensionAPI.switchNetwork(network)
@@ -106,30 +121,77 @@ const Layout: FC = () => {
       await loadWallets()
     } catch (error) {
       console.log('Network change error:', error)
+    } finally {
+      walletChangesInProgress.current--
     }
   }, [isApiReady, extensionAPI, loadWallets])
 
   const applyWalletChange = useCallback(async (walletId: string | null): Promise<void> => {
     if (!isApiReady || walletId === null || walletId === '') return
 
+    identityDataVersion.current++
+    walletChangesInProgress.current++
     try {
       await extensionAPI.switchWallet(walletId)
       setCurrentWallet(walletId)
     } catch (error) {
       console.log('Wallet change error:', error)
+    } finally {
+      walletChangesInProgress.current--
     }
   }, [isApiReady, extensionAPI])
 
   const applyIdentityChange = useCallback(async (identity: string): Promise<void> => {
     if (!isApiReady) return
 
+    const version = identityDataVersion.current
     try {
       await extensionAPI.switchIdentity(identity)
+      if (version !== identityDataVersion.current) return
       setCurrentIdentity(identity)
     } catch (error) {
       console.log('Identity change error:', error)
     }
   }, [isApiReady, extensionAPI])
+
+  const finishIdentityImport = useCallback(async (
+    { identifier, scope, identities: savedList }: SavedIdentityImport,
+    onListLoaded: (identities: Identity[]) => void
+  ): Promise<void> => {
+    const version = identityDataVersion.current
+    const checkSelection = (): void => {
+      if (scope.network !== selection.current.network || scope.walletId !== selection.current.walletId ||
+        version !== identityDataVersion.current || walletChangesInProgress.current > 0) {
+        throw new Error('Return to the wallet and network used for the import, then retry.')
+      }
+    }
+
+    checkSelection()
+    const identities = savedList ?? await extensionAPI.getIdentities(scope).catch(() => {
+      throw new Error('Could not reload the identity list. Please retry.')
+    })
+    checkSelection()
+    if (!identities.some(identity => identity.identifier === identifier)) {
+      throw new Error('The saved identity is missing from the list. Please retry.')
+    }
+
+    if (savedList == null) onListLoaded(identities)
+
+    await extensionAPI.switchIdentity(identifier, scope).catch(() => {
+      throw new Error('Could not select the identity. Please retry in the wallet and network used for the import.')
+    })
+    checkSelection()
+    const status = await extensionAPI.getStatus()
+    checkSelection()
+    if (status.network !== scope.network || status.currentWalletId !== scope.walletId) {
+      throw new Error('Return to the wallet and network used for the import, then retry.')
+    }
+
+    identityDataVersion.current++
+    setAvailableIdentities(identities)
+    setIdentitiesLoadedFor(scope.walletId)
+    setCurrentIdentity(identifier)
+  }, [extensionAPI])
 
   const reloadWallets = useCallback(async (): Promise<void> => {
     const wallets = await loadWallets()
@@ -262,6 +324,7 @@ const Layout: FC = () => {
             identitiesLoaded: identitiesLoadedFor !== null && identitiesLoadedFor === currentWallet,
             reloadWallets,
             reloadIdentities: loadIdentities,
+            finishIdentityImport,
             availableIdentities,
             createWallet,
             headerComponent,

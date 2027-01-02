@@ -1,4 +1,5 @@
 import React from 'react'
+import { RepositoryScope } from '../../types/RepositoryScope'
 import { WalletAccountInfo } from '../../types/messages/response/GetAllWalletsResponse'
 import { Identity, NetworkType, WalletType } from '../../types'
 
@@ -8,6 +9,12 @@ export interface HeaderConfigOverride {
   imageType?: 'coins' | 'app' | 'userChain' | 'warning' | 'coin'
   imageClasses?: string
   containerClasses?: string
+}
+
+export interface SavedIdentityImport {
+  identifier: string
+  scope: RepositoryScope
+  identities?: Identity[]
 }
 
 export interface OutletContext {
@@ -23,6 +30,7 @@ export interface OutletContext {
   walletsLoaded: boolean
   /** False until the current wallet's identities arrive. */
   identitiesLoaded: boolean
+  finishIdentityImport: (saved: SavedIdentityImport, onListLoaded: (identities: Identity[]) => void) => Promise<void>
   availableIdentities: Identity[]
   /** Refetches the current wallet's identities. Pass walletId right after switching to it. */
   reloadIdentities: (walletId?: string | null) => Promise<void>
