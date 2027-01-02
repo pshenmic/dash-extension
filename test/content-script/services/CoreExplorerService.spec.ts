@@ -150,16 +150,17 @@ describe('CoreExplorerService', () => {
 
       const summary = await service.getXpubSummary(XPUB, 'testnet')
 
+      expect(summary.balance).toBe(0n)
       expect(summary.nextUnused).toEqual({ receiving: 4, change: 7 })
     })
 
-    it('degrades missing fields to zeros rather than throwing', async () => {
+    it('preserves defaults for other missing fields while leaving the balance unknown', async () => {
       okSummary({})
 
       const summary = await service.getXpubSummary(XPUB, 'testnet')
 
       expect(summary).toEqual({
-        balance: 0n,
+        balance: null,
         received: 0n,
         sent: 0n,
         txCount: 0,

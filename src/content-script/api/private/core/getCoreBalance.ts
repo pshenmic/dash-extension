@@ -30,13 +30,17 @@ export class GetCoreBalanceHandler implements APIHandler {
     }
 
     const account = 0
-    const xpub = await this.walletRepository.getCoreAccountXpub(account)
+    const { network, walletId } = wallet
+    const xpub = await this.walletRepository.forScope({ network, walletId }).getCoreAccountXpub(account)
 
     if (xpub == null) {
       throw new Error('Core xpub is not initialized. Call INIT_ACCOUNT_XPUBS with the wallet password after unlocking')
     }
 
     const summary = await this.coreExplorer.getXpubSummary(xpub, wallet.network as NetworkType)
+    if (summary.balance == null) {
+      throw new Error('Invalid balance in Core explorer xpub summary')
+    }
 
     // Amounts cross the messaging boundary as strings; bigint does not serialize.
     return {

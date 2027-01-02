@@ -2,7 +2,7 @@ import React from 'react'
 import { Navigate, useOutletContext } from 'react-router-dom'
 import { withAccessControl } from '../../components/auth/withAccessControl'
 import { creditsToDuffs, getCoreTransactionExplorerUrl, getTransactionExplorerUrl } from '../../../utils'
-import { useCoreBalance, useCoreTransactions, useDashRate, useHideBalance, useWalletCapabilities, useWalletPlatformData } from '../../hooks'
+import { useCoreBalance, useCoreTransactions, useDashRate, useHideBalance, useWalletCapabilities, useWalletPlatformData, type UseHideBalanceResult } from '../../hooks'
 import { LastTransaction, type TransactionRowItem } from '../../components/transactions'
 import type { NetworkType } from '../../../types'
 import type { OutletContext } from '../../types'
@@ -27,10 +27,17 @@ const explorerUrlFor = (
     : getTransactionExplorerUrl(transaction.hash, network ?? 'testnet')
 }
 
+function HomeState (): React.JSX.Element {
+  const { currentNetwork, currentWallet } = useOutletContext<OutletContext>()
+  const visibility = useHideBalance()
+
+  return <WalletDashboard key={`${currentNetwork ?? ''}:${currentWallet ?? ''}`} {...visibility} />
+}
+
 /**
  * Wallet dashboard (Figma 10681:2603). Route: `#/home`.
  */
-function HomeState (): React.JSX.Element {
+function WalletDashboard ({ hideBalance, toggleHide }: UseHideBalanceResult): React.JSX.Element {
   const {
     allWallets,
     availableIdentities,
@@ -41,26 +48,26 @@ function HomeState (): React.JSX.Element {
     reloadIdentities,
     walletsLoaded
   } = useOutletContext<OutletContext>()
-  const { hideBalance, toggleHide } = useHideBalance()
   const { hasCoreLayer, hasAddressLayer } = useWalletCapabilities()
-  const { balance: coreBalance, loading: coreLoading, reload: reloadCore } = useCoreBalance(currentWallet, hasCoreLayer)
+  const readCore = walletsLoaded && currentWallet != null && hasCoreLayer
+  const { balance: coreBalance, loading: coreLoading, error: coreError, reload: reloadCore } = useCoreBalance(currentWallet, readCore)
+  const walletIdentities = identitiesLoaded ? availableIdentities : []
   const { identities: platformIdentities, totalCredits, loading: platformLoading, reload: reloadPlatform } =
-    useWalletPlatformData(availableIdentities, currentNetwork)
+    useWalletPlatformData(walletIdentities, currentNetwork)
   const { transaction: lastPlatformTransaction, loading: lastPlatformLoading, reload: reloadLastPlatform } =
-    useLastPlatformTransaction(availableIdentities, currentNetwork)
+    useLastPlatformTransaction(walletIdentities, currentNetwork)
   const { transactions: lastCoreTransactions, loading: lastCoreLoading, reload: reloadLastCore } =
-    useCoreTransactions(1, currentNetwork, currentWallet, hasCoreLayer)
+    useCoreTransactions(1, currentNetwork, currentWallet, readCore)
   const { rate, reload: reloadRate } = useDashRate(currentNetwork)
 
   const coreDuffs = hasCoreLayer && coreBalance != null ? BigInt(coreBalance.balance) : null
-  // A reload keeps the previous sum on screen (the card adds a spinner), so it is
-  // only unknown while the first load has nothing yet.
-  const platformDuffs = platformLoading && platformIdentities.length === 0 ? null : creditsToDuffs(totalCredits)
-  const balancesLoading = coreLoading || platformLoading
-  // The total stays a spinner until both layers are done, then sums whatever answered.
-  const totalDuffs = balancesLoading || (coreDuffs == null && platformDuffs == null)
+  const platformDuffs = !identitiesLoaded || (walletIdentities.length > 0 && platformIdentities.length === 0)
     ? null
-    : (coreDuffs ?? 0n) + (platformDuffs ?? 0n)
+    : creditsToDuffs(totalCredits)
+  const balancesLoading = coreLoading || platformLoading
+  const totalDuffs = balancesLoading || (hasCoreLayer && coreDuffs == null) || platformDuffs == null
+    ? null
+    : (coreDuffs ?? 0n) + platformDuffs
 
   const lastTransaction = newerTransaction(lastPlatformTransaction, lastCoreTransactions[0] ?? null)
   const lastTransactionLoading = lastPlatformLoading || lastCoreLoading
@@ -100,6 +107,7 @@ function HomeState (): React.JSX.Element {
         onToggleHide={toggleHide}
         onRefresh={onRefresh}
       />
+      {readCore && coreError != null && <p role='status'>Core balance unavailable. Refresh to try again.</p>}
       <LayerCards
         hide={hideBalance}
         coreDuffs={coreDuffs}

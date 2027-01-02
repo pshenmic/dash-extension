@@ -1,12 +1,10 @@
 import { useCallback, useEffect } from 'react'
 import { useExtensionAPI } from './useExtensionAPI'
-import { useAsyncState } from './useAsyncState'
+import { useAsyncState, type AsyncState } from './useAsyncState'
 import type { GetCoreBalanceResponse } from '../../types/messages/response/GetCoreBalanceResponse'
 
-export interface UseCoreBalanceResult {
+export interface UseCoreBalanceResult extends Pick<AsyncState<GetCoreBalanceResponse>, 'loading' | 'error'> {
   balance: GetCoreBalanceResponse | null
-  loading: boolean
-  error: string | null
   reload: () => void
 }
 
@@ -19,18 +17,16 @@ export function useCoreBalance (walletId?: string | null, enabled: boolean = tru
   const [state, execute, , reset] = useAsyncState<GetCoreBalanceResponse>(null, { initialLoading: true })
 
   // The wallet comes from the content-script; it stays in the deps so switching refetches.
-  const load = useCallback((keepData: boolean = false): void => {
+  const load = useCallback((): void => {
     if (!enabled) {
       reset()
       return
     }
 
-    void execute(async () => await extensionAPI.getCoreBalance(), { keepData })
+    void execute(async () => await extensionAPI.getCoreBalance())
   }, [extensionAPI, walletId, enabled, execute, reset])
 
   useEffect(() => { load() }, [load])
 
-  const reload = useCallback((): void => { load(true) }, [load])
-
-  return { balance: state.data, loading: state.loading, error: state.error, reload }
+  return { balance: state.data, loading: state.loading, error: state.error, reload: load }
 }

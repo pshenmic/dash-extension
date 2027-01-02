@@ -2,7 +2,7 @@ import React, { useCallback } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { withAccessControl } from '../../components/auth/withAccessControl'
 import { LastTransaction, SeeAllTransactionsButton, TransactionsList } from '../../components/transactions'
-import { useCoreBalance, useCoreTransactions, useDashRate, useHideBalance } from '../../hooks'
+import { useCoreBalance, useCoreTransactions, useDashRate, useHideBalance, useWalletCapabilities, type UseHideBalanceResult } from '../../hooks'
 import type { OutletContext } from '../../types'
 import { getCoreTransactionExplorerUrl } from '../../../utils'
 import { ActionRow } from '../home/ActionRow'
@@ -11,13 +11,21 @@ import { CoreStatistics } from './CoreStatistics'
 
 const PREVIEW_LIMIT = 3
 
-/** Core layer home (Figma 10698:112). */
 function CoreHomeState (): React.JSX.Element {
   const { currentNetwork, currentWallet } = useOutletContext<OutletContext>()
-  const { hideBalance, toggleHide } = useHideBalance()
-  const { balance, loading, reload } = useCoreBalance(currentWallet)
+  const visibility = useHideBalance()
+
+  return <CoreDashboard key={`${currentNetwork ?? ''}:${currentWallet ?? ''}`} {...visibility} />
+}
+
+/** Core layer home (Figma 10698:112). */
+function CoreDashboard ({ hideBalance, toggleHide }: UseHideBalanceResult): React.JSX.Element {
+  const { currentNetwork, currentWallet, walletsLoaded } = useOutletContext<OutletContext>()
+  const { hasCoreLayer } = useWalletCapabilities()
+  const readCore = walletsLoaded && currentWallet != null && hasCoreLayer
+  const { balance, loading, error, reload } = useCoreBalance(currentWallet, readCore)
   const { transactions, loading: transactionsLoading, error: transactionsError, reload: reloadTransactions } =
-    useCoreTransactions(PREVIEW_LIMIT, currentNetwork, currentWallet)
+    useCoreTransactions(PREVIEW_LIMIT, currentNetwork, currentWallet, readCore)
   const { rate, reload: reloadRate } = useDashRate(currentNetwork)
 
   const handleRefresh = useCallback((): void => {
@@ -38,6 +46,7 @@ function CoreHomeState (): React.JSX.Element {
         onToggleHide={toggleHide}
         onRefresh={handleRefresh}
       />
+      {readCore && error != null && <p role='status'>Core balance unavailable. Refresh to try again.</p>}
       <ActionRow scope='core' />
       <div className='flex flex-col gap-4'>
         <TransactionsList

@@ -39,7 +39,7 @@ describe('Core balance across page and backend transports', () => {
   let pageMessages: EventData[]
   let runtimeMessages: EventData[]
   let explorer: { getXpubSummary: jest.Mock }
-  let wallet: { getCurrent: jest.Mock, getCoreAccountXpub: jest.Mock }
+  let wallet: { getCurrent: jest.Mock, getCoreAccountXpub: jest.Mock, forScope: jest.Mock }
   let dispatch: jest.SpyInstance
 
   beforeEach(async () => {
@@ -87,7 +87,8 @@ describe('Core balance across page and backend transports', () => {
     } as any
 
     wallet = {
-      getCurrent: jest.fn(async () => ({ network: 'testnet' })),
+      getCurrent: jest.fn(async () => ({ network: 'testnet', walletId: 'wallet1' })),
+      forScope: jest.fn().mockReturnThis(),
       getCoreAccountXpub: jest.fn(async () => 'currentAccountXpub')
     }
     explorer = { getXpubSummary: jest.fn(async () => summary) }

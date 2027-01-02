@@ -1,6 +1,10 @@
 import { GetCoreReceiveAddressHandler } from '../../../../src/content-script/api/private/core/getCoreReceiveAddress'
 import { ListCoreAddressesHandler } from '../../../../src/content-script/api/private/core/listCoreAddresses'
 import { GetCoreBalanceHandler } from '../../../../src/content-script/api/private/core/getCoreBalance'
+import { GetCoreTransactionsHandler } from '../../../../src/content-script/api/private/core/getCoreTransactions'
+import { CoreExplorerService } from '../../../../src/content-script/services/CoreExplorerService'
+import { CORE_EXPLORER_URLS } from '../../../../src/constants'
+import type { EventData } from '../../../../src/types/EventData'
 import { CoreAddressChain } from '../../../../src/types/enums/CoreAddressChain'
 import { WalletType } from '../../../../src/types/WalletType'
 import { deriveCoreAccountXpub, deriveCoreAddressesFromXpub } from '../../../../src/utils/coreAddresses'
@@ -43,6 +47,7 @@ describe('core address handlers', () => {
         seedHash: 'seedHash',
         currentIdentity: null
       })),
+      forScope: jest.fn().mockReturnThis(),
       getCoreAccountXpub: jest.fn(async () => XPUB),
       setCoreAccountXpub: jest.fn(async () => {})
     }
@@ -217,6 +222,16 @@ describe('core address handlers', () => {
       handler = new GetCoreBalanceHandler(walletRepository, coreExplorer, coreUtxos)
     })
 
+    test('reads the xpub from the wallet that supplied the network', async () => {
+      walletRepository.forScope.mockReturnValueOnce({ getCoreAccountXpub: async () => XPUB })
+      walletRepository.getCoreAccountXpub.mockResolvedValueOnce('other-wallet')
+
+      await handler.handle()
+
+      expect(walletRepository.forScope).toHaveBeenCalledWith({ network: 'testnet', walletId: 'wallet1' })
+      expect(coreExplorer.getXpubSummary).toHaveBeenCalledWith(XPUB, 'testnet')
+    })
+
     test('asks the explorer by xpub and returns amounts as strings', async () => {
       const result = await handler.handle()
 
@@ -254,6 +269,63 @@ describe('core address handlers', () => {
 
       expect(result.balance).toBe('399337281')
       expect(coreUtxos.availableDuffs).not.toHaveBeenCalled()
+    })
+
+    test.each([undefined, null, '', 'not a balance', '1.5', '0x10', -1, true, [], Number.MAX_SAFE_INTEGER + 1])(
+      'rejects invalid xpub balance %p instead of returning an amount',
+      async (balance) => {
+        const fetch = jest.spyOn(global, 'fetch').mockResolvedValue(
+          new Response(JSON.stringify({ balance, nextUnused: { receive: 2, change: 9 } }))
+        )
+        handler = new GetCoreBalanceHandler(walletRepository, new CoreExplorerService(), coreUtxos)
+
+        try {
+          await expect(handler.handle()).rejects.toThrow('Invalid balance in Core explorer xpub summary')
+        } finally {
+          fetch.mockRestore()
+        }
+      }
+    )
+
+    test('preserves a valid zero, rejects outages and reads the recovered balance without counting it twice', async () => {
+      const fetch = jest.spyOn(global, 'fetch')
+        .mockResolvedValueOnce(new Response(JSON.stringify({ balance: '0' })))
+        .mockResolvedValueOnce(new Response(null, { status: 503 }))
+        .mockRejectedValueOnce(new DOMException('Timed out', 'TimeoutError'))
+        .mockImplementation(async () => new Response(JSON.stringify({ balance: 123456789 })))
+      handler = new GetCoreBalanceHandler(walletRepository, new CoreExplorerService(), coreUtxos)
+
+      try {
+        await expect(handler.handle()).resolves.toMatchObject({ balance: '0' })
+        await expect(handler.handle()).rejects.toThrow('Core explorer error for xpub summary: HTTP 503')
+        await expect(handler.handle()).rejects.toThrow('Timed out')
+        await expect(handler.handle()).resolves.toMatchObject({ balance: '123456789' })
+        await expect(handler.handle()).resolves.toMatchObject({ balance: '123456789' })
+      } finally {
+        fetch.mockRestore()
+      }
+    })
+
+    test('keeps the xpub summary available when the history address lookup fails', async () => {
+      const api = CORE_EXPLORER_URLS.testnet.api
+      const fetch = jest.spyOn(global, 'fetch').mockImplementation(async (url) => {
+        if (url === `${api}/xpub`) return new Response(JSON.stringify({ balance: '9007199254740993' }))
+        if (url === `${api}/xpub/addresses`) return new Response(null, { status: 503 })
+        if (url === `${api}/xpub/transactions`) return new Response(JSON.stringify({ resultSet: [] }))
+        throw new Error('Unexpected explorer endpoint')
+      })
+      const explorer = new CoreExplorerService()
+      handler = new GetCoreBalanceHandler(walletRepository, explorer, coreUtxos)
+      const history = new GetCoreTransactionsHandler(walletRepository, explorer)
+      const event: EventData = { id: '1', context: 'dash-extension', type: 'request', method: 'GET_CORE_TRANSACTIONS', payload: {} }
+
+      try {
+        const [balance, transactions] = await Promise.allSettled([handler.handle(), history.handle(event)])
+        expect(balance).toMatchObject({ status: 'fulfilled', value: { balance: '9007199254740993' } })
+        expect(transactions).toEqual({ status: 'rejected', reason: new Error('Core explorer error for xpub addresses: HTTP 503') })
+      } finally {
+        fetch.mockRestore()
+      }
     })
 
     test('throws when the xpub was never cached', async () => {

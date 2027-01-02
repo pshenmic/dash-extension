@@ -10,7 +10,7 @@ export interface CoreAddressInfo {
 
 // Everything POST /xpub reports for one account.
 export interface CoreXpubSummary {
-  balance: bigint
+  balance: bigint | null
   received: bigint
   sent: bigint
   txCount: number
@@ -179,10 +179,14 @@ export class CoreExplorerService {
       throw new Error(`Core explorer error for xpub summary: HTTP ${response.status}`)
     }
 
-    const data = await response.json()
+    const data = (await response.json()) ?? {}
+    const balance: unknown = data.balance
+    const validBalance = typeof balance === 'string'
+      ? /^\d+$/.test(balance)
+      : typeof balance === 'number' && Number.isSafeInteger(balance) && balance >= 0
 
     return {
-      balance: toBigInt(data.balance),
+      balance: validBalance ? BigInt(balance as string | number) : null,
       received: toBigInt(data.received),
       sent: toBigInt(data.sent),
       txCount: toCount(data.txCount),
