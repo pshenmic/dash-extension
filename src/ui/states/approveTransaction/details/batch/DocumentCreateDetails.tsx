@@ -74,13 +74,17 @@ export function DocumentCreateDetails ({ transition }: DocumentCreateDetailsProp
       )}
 
       {/* Data */}
-      {transition.data != null && (
+      {(transition.data != null || transition.action === 'DOCUMENT_REPLACE') && (
         <TransactionDetailsCard title='Data'>
-          <div className='relative max-h-[200px] overflow-auto'>
-            <pre className='text-dash-primary-dark-blue font-dash-grotesque text-sm font-medium opacity-75 whitespace-pre-wrap break-all'>
-              {JSON.stringify(transition.data, formatDocumentValue, 2)}
-            </pre>
-          </div>
+          {transition.data != null
+            ? (
+              <div className='relative max-h-[200px] overflow-auto'>
+                <pre className='text-dash-primary-dark-blue font-dash-grotesque text-sm font-medium opacity-75 whitespace-pre-wrap break-all'>
+                  {JSON.stringify(transition.data, formatDocumentValue, 2)}
+                </pre>
+              </div>
+              )
+            : <Text size='sm'>Document data unavailable</Text>}
         </TransactionDetailsCard>
       )}
     </>

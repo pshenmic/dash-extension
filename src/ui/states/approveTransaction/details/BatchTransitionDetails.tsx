@@ -14,6 +14,7 @@ function renderTransitionDetails (transition: any): React.JSX.Element | null {
     case 'TOKEN_TRANSFER':
       return <TokenTransferDetails transition={transition} />
     case 'DOCUMENT_CREATE':
+    case 'DOCUMENT_REPLACE':
       return <DocumentCreateDetails transition={transition} />
     default:
       return null
